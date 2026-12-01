@@ -61,7 +61,7 @@ const DOC_FOR_UPLOAD: [RegExp, DocType | "pack_cv" | "you"][] = [
   [/motivation|cover letter|statement|essay|proposal/, "you"],
 ];
 
-export function answerField(f: FormField, p: Profile, storedDocs: DocType[] = []): Answer {
+export function answerField(f: FormField, p: Profile, storedDocs: DocType[] = [], track: "hs" | "student" = "hs"): Answer {
   const t = `${f.label} ${f.name ?? ""}`.toLowerCase().replace(/[_-]+/g, " ");
   const c = p.contact ?? {};
   const uni = p.education.find((e) => e.current);
@@ -109,7 +109,7 @@ export function answerField(f: FormField, p: Profile, storedDocs: DocType[] = []
   if (has(t, /\b(first|given|fore) ?name\b/)) return ok(first, "As on your passport.");
   if (has(t, /\b(last|family|sur) ?name\b|\bsurname\b/)) return ok(last, "As on your passport.");
   if (has(t, /\bmiddle name/)) return middle ? ok(middle, "As on your passport.") : you("Middle name — not in your profile.");
-  if (has(t, /\b(full |legal )?name\b/) && !has(t, /(university|school|institution|referee|reference|company|organi[sz]ation|project|parent|guardian)/)) return ok(fullName, "Exactly as on your passport.");
+  if (has(t, /\b(full |legal )?name\b/) && !has(t, /(university|college|school|institution|referee|reference|company|organi[sz]ation|project|parent|guardian)/)) return ok(fullName, "Exactly as on your passport.");
   if (f.kind === "email" || has(t, /e-?mail/)) {
     if (has(t, /referee|reference|recommender/)) return you("Referee's email — choose which referee (see your profile).");
     return ok(c.email);
@@ -135,6 +135,9 @@ export function answerField(f: FormField, p: Profile, storedDocs: DocType[] = []
     return p.passport === null || p.passport === undefined ? you("Passport status not on file.") : ok(pickOption(f.options, p.passport ? "Yes" : "No"));
 
   // Education.
+  // University history is never filled in on the KCSE-graduate track — and never denied: you answer it.
+  if (track === "hs" && has(t, /universit|tertiary|post ?secondary|higher education|college|previous(ly)? (stud|enrol)|currently (stud|enrol)|prior (stud|degree)|other (degree|studies)/))
+    return stop("University / previous study question — answer it truthfully yourself (the agent never fills or denies this).");
   if (has(t, /high school|secondary/)) return ok(school?.institution);
   if (has(t, /kcse|mean grade/)) return ok(school?.grade ?? null);
   if (has(t, /university|institution|college|school/)) return ok(uni?.institution.replace(/ \(.*\)$/, "") ?? null);
@@ -162,6 +165,6 @@ export function answerField(f: FormField, p: Profile, storedDocs: DocType[] = []
   return you("Not in your profile — fill this yourself.");
 }
 
-export function answerSheet(fields: FormField[], p: Profile, storedDocs: DocType[] = []): Answer[] {
-  return fields.map((f) => answerField(f, p, storedDocs));
+export function answerSheet(fields: FormField[], p: Profile, storedDocs: DocType[] = [], track: "hs" | "student" = "hs"): Answer[] {
+  return fields.map((f) => answerField(f, p, storedDocs, track));
 }

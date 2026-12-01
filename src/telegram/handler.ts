@@ -3,6 +3,7 @@ import { aiEnabled, settings } from "../lib/config.js";
 import { answerCallback, askQuestion, editButtons, sendDocument, sendMessage } from "./api.js";
 import { loadProfile } from "../lib/config.js";
 import { preparePack } from "../apply/pack.js";
+import { calendarText } from "../jobs/alerts.js";
 import { checklistText } from "../apply/requirements.js";
 import { DOC_TYPES, checklistDocs, deleteDocument, guessType, readDocument, storeDocument, type DocType, type StoredDoc } from "../vault/docs.js";
 import { downloadFile } from "./api.js";
@@ -24,6 +25,7 @@ const ACK: Record<string, string> = {
 const HELP = `<b>Commands</b>
 /saved – saved & in-progress items
 /deadlines – deadlines in the next 7 days
+/calendar – yearly scholarship windows (Hungary, China, Japan, Korea, KAUST)
 /tracker – everything by status
 /web – private link to the tracker page (edit status, notes, blockers)
 /docs – your stored documents (send me a scan or PDF to add one)
@@ -159,6 +161,8 @@ export async function handleUpdate(u: TgUpdate, store = new Store()) {
       return reply(`<b>Saved & in progress</b>\n${listRows(await store.byStatus(["saved", "preparing", "waiting_on_me"]), "Nothing saved yet.")}`);
     case "/deadlines":
       return reply(`<b>Deadlines in the next 7 days</b>\n${listRows(await store.deadlinesWithin(7), "No saved deadlines this week.")}`);
+    case "/calendar":
+      return reply(calendarText());
     case "/docs":
       return listDocuments(String(chatId), store);
     case "/page":

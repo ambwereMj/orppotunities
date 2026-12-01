@@ -70,6 +70,8 @@ export type Verdict = "eligible" | "check" | "ineligible";
 export interface EligibilityResult {
   verdict: Verdict;
   reasons: string[];
+  /** "hs" = apply as a KCSE graduate (no university on CV); "student" = exchange/research, enrolment stated. */
+  track?: "hs" | "student";
 }
 
 export interface ScamResult {

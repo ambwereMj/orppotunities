@@ -112,9 +112,14 @@ describe("eligibility", () => {
     const r = checkEligibility(extracted({ enrollmentRule: ev<string | null>("Applicants must not be currently enrolled in a university degree", "q") }), lead(), profile, NOW);
     expect(r.verdict).toBe("ineligible");
   });
-  it("check: first-year/new entrants only", () => {
+  it("new entrants only: you apply as a KCSE graduate, with a reminder to answer university questions truthfully", () => {
     const r = checkEligibility(extracted({ enrollmentRule: ev<string | null>("Open to first-year students admitted in 2026", "q") }), lead(), profile, NOW);
-    expect(r.verdict).toBe("check");
+    expect(r.verdict).toBe("eligible");
+    expect(r.reasons.join(" ")).toContain("answer truthfully");
+  });
+  it("rules barring anyone already at university still exclude", () => {
+    const r = checkEligibility(extracted({ enrollmentRule: ev<string | null>("Applicants must not be currently enrolled at a university", "q") }), lead(), profile, NOW);
+    expect(r.verdict).toBe("ineligible");
   });
   it("Master's-only scholarships are saved for later, not shown now", () => {
     const r = checkEligibility(extracted({ studyLevels: ev(["masters"], "q") }), lead(), profile, NOW);

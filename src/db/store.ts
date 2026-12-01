@@ -123,7 +123,22 @@ export class Store {
       .from("opportunities")
       .select("*")
       .is("digested_at", null)
-      .in("verdict", ["eligible", "check"])
+      .eq("verdict", "eligible") // real leads only; "check" items go to the Sunday "maybe" list
+      .eq("status", "found")
+      .or(`deadline.is.null,deadline.gte.${today}`)
+      .order("score", { ascending: false })
+      .limit(limit);
+    return this.ok(r) as OppRow[];
+  }
+
+  /** Items that might fit but need you to confirm something (shown once, in the Sunday summary). */
+  async maybes(limit: number): Promise<OppRow[]> {
+    const today = new Date().toISOString().slice(0, 10);
+    const r = await this.db
+      .from("opportunities")
+      .select("*")
+      .is("digested_at", null)
+      .eq("verdict", "check")
       .eq("status", "found")
       .or(`deadline.is.null,deadline.gte.${today}`)
       .order("score", { ascending: false })

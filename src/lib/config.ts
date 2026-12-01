@@ -25,6 +25,8 @@ export const ProfileSchema = z.object({
   timezone: z.string(),
   date_of_birth: z.string().nullable().optional(),
   passport: z.boolean().nullable().optional(),
+  /** Year the passport expires (never the number). */
+  passport_expiry: z.union([z.string(), z.number()]).nullable().optional(),
   languages: z.array(z.string()),
   education: z.array(EducationSchema),
   fields: z.array(z.string()),
@@ -101,7 +103,7 @@ export const settings = {
   /** Score at/above which an instant alert is sent. */
   instantAlertScore: 80,
   urgentDays: 7,
-  digestSize: 10,
+  digestSize: 8,
   extractModel: "claude-haiku-5-5",
   draftModel: "claude-opus-5-5",
   maxExtractionsPerRun: 180,

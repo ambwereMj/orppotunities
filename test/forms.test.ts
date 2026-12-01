@@ -36,10 +36,18 @@ describe("answer rules", () => {
     expect(answerField(f("Country of citizenship", "select", { options: ["USA", "Canada"] }), prof).status).toBe("you");
     expect(answerField(f("Year of study", "select", { options: ["1", "2", "3"] }), prof).value).toBe("3");
   });
-  it("education from the profile, truthfully", () => {
-    expect(answerField(f("University"), prof).value).toBe("Example University");
-    expect(answerField(f("Degree programme"), prof).value).toBe("BSc Electronics & Computer Engineering");
-    expect(answerField(f("Expected graduation year"), prof).value).toBe("2029");
+  it("student track (exchange/research): university filled from the profile, truthfully", () => {
+    expect(answerField(f("University"), prof, [], "student").value).toBe("Example University");
+    expect(answerField(f("Degree programme"), prof, [], "student").value).toBe("BSc Electronics & Computer Engineering");
+    expect(answerField(f("Expected graduation year"), prof, [], "student").value).toBe("2029");
+  });
+  it("KCSE-graduate track: university questions are stop points you answer truthfully (never filled, never denied)", () => {
+    for (const q of ["University", "Are you currently enrolled at a university?", "Have you previously studied at a tertiary institution?", "Name of college"]) {
+      const a = answerField(f(q), prof, [], "hs");
+      expect(a.status).toBe("stop");
+      expect(a.note).toContain("truthfully");
+    }
+    expect(answerField(f("Secondary school"), prof, [], "hs").status).toBe("filled");
   });
   it("checkpoints are never filled", () => {
     expect(answerField(f("Cumulative GPA"), prof).status).toBe("stop"); // never guessed

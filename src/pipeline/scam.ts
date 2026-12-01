@@ -9,8 +9,6 @@ interface Rule {
   re: RegExp;
   reason: string;
   reject: boolean;
-  /** A fee rule: only a flag (not a rejection) on official programme pages. */
-  fee?: boolean;
 }
 
 const RULES: Rule[] = [
@@ -19,13 +17,16 @@ const RULES: Rule[] = [
     re: /(pay|send|deposit)\b[^.]{0,40}\b(processing|registration|application|admin(istration)?|visa processing|training|kit|onboarding|placement|activation)\s*fee/i,
     reason: "asks you to pay a fee",
     reject: true,
-    fee: true,
   },
   {
     re: /(processing|registration|activation|placement|onboarding|training)\s*fee\s*(of|:)?\s*(ksh|kes|usd|\$|€|£)\s*\d/i,
     reason: "charges a processing/registration fee",
     reject: true,
-    fee: true,
+  },
+  {
+    re: /(?<!\b(no|without an?|free of|zero)\s)\b(application|registration|processing|assessment|evaluation) fee\b(?! (is |will be )?waived)[^.]{0,40}?(ksh|kes|usd|us\$|\$|€|£|eur\b|gbp\b|chf\b|huf\b|jpy|¥)\s?\d|\b(non-refundable|nonrefundable) (application )?fee\b|\b(must|will need to|required to) pay (an|the) (application|registration) fee\b/i,
+    reason: "charges an application/registration fee",
+    reject: true,
   },
   { re: /(upfront|advance) (payment|fee)|pay (before|to) (start|begin|secure)/i, reason: "asks for upfront payment", reject: true },
   { re: /(100\s*%|guaranteed)\s*(acceptance|admission|approval|visa|placement|job)|guarantee(d)? (you )?(a )?(scholarship|job|admission)/i, reason: "promises guaranteed acceptance", reject: false },
@@ -38,23 +39,19 @@ const RULES: Rule[] = [
 
 const FREE_MAIL = /@(gmail|yahoo|hotmail|outlook|live|aol|proton(mail)?|ymail|mail|gmx|icloud|zoho)\.(com|me|net)$/i;
 
-export function scamCheck(pageText: string, x: Extracted | null, officialUrl: string, opts: { officialSource?: boolean } = {}): ScamResult {
+/** Application fees are rejected everywhere, including official university pages (your rule, 1 Dec 2026). */
+export function scamCheck(pageText: string, x: Extracted | null, _officialUrl: string): ScamResult {
   const reasons: string[] = [];
   let reject = false;
   for (const r of RULES) {
     if (r.re.test(pageText)) {
       reasons.push(r.reason);
-      reject ||= r.reject && !(r.fee && opts.officialSource);
+      reject ||= r.reject;
     }
   }
   if (x?.applicationFee.value && !/no (application )?fee|free|waived|none/i.test(x.applicationFee.value)) {
-    // Fee on an official university/government domain is a flag (normal admission fee); elsewhere reject.
-    const host = new URL(officialUrl).hostname;
-    const institutional = /\.(edu|ac|gov|go|int)(\.[a-z]{2})?$|\.edu\.[a-z]{2}$/.test(host);
     reasons.push(`application fee: ${x.applicationFee.value}`);
-    // Fees on institutional domains, or on official programme pages we watch directly
-    // (e.g. OIST's application fee), are shown as a flag; anywhere else they are rejected.
-    if (!institutional && !opts.officialSource) reject = true;
+    reject = true;
   }
   const freeMails = (x?.contactEmails ?? []).filter((e) => FREE_MAIL.test(e));
   if (freeMails.length) reasons.push(`unofficial email domain: ${freeMails.join(", ")}`);

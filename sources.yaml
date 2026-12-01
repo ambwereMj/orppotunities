@@ -120,21 +120,21 @@ sources:
     type: scholarship
     match: [scholarship, global professionals]
     self: true   # this page describes one programme; re-checked weekly
-    enabled: true
+    enabled: false # Master's only (you said ignore)
   - id: mitacs_globalink
     kind: page
     url: https://www.mitacs.ca/our-programs/globalink-research-internship-students/
     type: internship
     match: [globalink, research internship, apply]
     self: true   # this page describes one programme; re-checked weekly
-    enabled: true
+    enabled: false # Kenya is not a Mitacs partner country
   - id: daad_rise
     kind: page
     url: https://www.daad.de/rise/en/
     type: internship
     match: [RISE, internship, apply]
     self: true   # this page describes one programme; re-checked weekly
-    enabled: true
+    enabled: false # RISE is for North American / UK / Irish students
   - id: oist_internship
     kind: page
     url: https://admissions.oist.jp/apply-research-internship

@@ -92,7 +92,7 @@ export function checkEligibility(x: Extracted, lead: Lead, p: Profile, now = new
   if (lead.type !== "remote_work" && NEEDS_DEGREE.test(degreeText)) {
     worst("ineligible", "needs a completed bachelor's degree (saved for later)");
   } else if (BARS_CURRENT_ENROLLMENT.test(rule)) worst("ineligible", `bars current university students: "${rule}"`);
-  else if (NEW_ENTRANT_ONLY.test(rule)) worst("check", `new entrants only? You're a current JKUAT student: "${rule}"`);
+  else if (NEW_ENTRANT_ONLY.test(rule)) reasons.push(`for new entrants: you apply as a KCSE graduate — if the form asks about previous university study, answer truthfully: "${rule}"`);
 
   // Field
   const fields = x.fields.value.join(" ").toLowerCase();
@@ -120,7 +120,8 @@ export function checkEligibility(x: Extracted, lead: Lead, p: Profile, now = new
   if (lang && NON_ENGLISH_LANG.test(lang) && !p.languages.some((l) => lang.toLowerCase().includes(l.toLowerCase()))) {
     worst("check", `language requirement: ${lang}`);
   } else if (/ielts|toefl|duolingo|pte/i.test(lang)) {
-    worst("check", `English test: ${lang} (ask about English-medium waiver)`);
+    // Not a blocker: your school's "medium of instruction: English" letter often replaces the test.
+    reasons.push(`English test: ${lang} — ask whether your school's English-medium letter is accepted instead`);
   }
 
   return { verdict, reasons };

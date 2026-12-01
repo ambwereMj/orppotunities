@@ -73,8 +73,14 @@ export function summary(p: Profile): string {
     has("JavaScript") && has("React") ? `JavaScript/React${has("Next.js") ? "/Next.js" : ""}` : null,
   ].filter(Boolean);
   const moringa = p.education.find((e) => /moringa/i.test(e.institution));
+  const school = p.education.find((e) => e.level === "secondary");
+  const top = school?.subjects ? Object.entries(school.subjects).find(([, g]) => g.trim().toUpperCase() === "A") : undefined;
   const parts = [
-    uni ? `${year}${uni.qualification} student at ${uni.institution.replace(/ \(.*\)$/, "")}${grad}` : null,
+    uni
+      ? `${year}${uni.qualification} student at ${uni.institution.replace(/ \(.*\)$/, "")}${grad}`
+      : school
+        ? `KCSE graduate${school.grade ? ` (mean grade ${school.grade}${top ? `, ${top[0]} ${top[1]}` : ""})` : ""}`
+        : null,
     moringa ? `with software engineering training from ${moringa.institution}` : null,
   ].filter(Boolean);
   let s = parts.join(" ") + ".";

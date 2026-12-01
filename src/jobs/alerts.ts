@@ -8,6 +8,39 @@ import { Store } from "../db/store.js";
 import { daysUntil } from "../pipeline/eligibility.js";
 import { sendMessage } from "../telegram/api.js";
 import { deadlineText, esc, formatOpp, oppButtons } from "../telegram/format.js";
+import { CALENDAR, cycleKey, daysToOpen, isOpen, windowText, type CalendarEntry } from "../pipeline/calendar.js";
+import { TRACK_LABEL } from "../lib/track.js";
+
+const calLine = (e: CalendarEntry) => `• <a href="${esc(e.url)}">${esc(e.name)}</a> — ${windowText(e)}`;
+
+export function calendarText(now = new Date()): string {
+  const rows = [...CALENDAR].sort((a, b) => daysToOpen(a, now) - daysToOpen(b, now));
+  return [
+    "📅 <b>Scholarship calendar</b> (typical windows — always confirm on the official page)",
+    ...rows.map((e) => `${calLine(e)}${isOpen(e, now) ? " 🟢 <b>open now</b>" : ` (opens in ~${daysToOpen(e, now)} days)`}\n   ${esc(e.note)}`),
+  ].join("\n");
+}
+
+/** One message when a programme is ~3 weeks from opening, and one when its window opens. */
+async function calendarReminders(store: Store, now = new Date()) {
+  for (const e of CALENDAR) {
+    if (e.opens === "01-01" && e.closes === "12-31") continue; // rolling: listed weekly instead
+    const stage = isOpen(e, now) ? "open" : daysToOpen(e, now) <= 21 ? "soon" : null;
+    if (!stage) continue;
+    const key = cycleKey(e, stage, now);
+    if (await store.getSetting(key)) continue;
+    await sendMessage(
+      [
+        stage === "open" ? `📅 <b>Window open now: ${esc(e.name)}</b>` : `📅 <b>Opening in ~${daysToOpen(e, now)} days: ${esc(e.name)}</b>`,
+        `${esc(e.country)} · ${windowText(e)} — confirm the exact dates on the official page.`,
+        TRACK_LABEL[e.track],
+        esc(e.note),
+        `<a href="${esc(e.url)}">Official page</a>`,
+      ].join("\n"),
+    );
+    await store.setSetting(key, { sent: now.toISOString() });
+  }
+}
 
 export async function sendInstantAlerts(store: Store) {
   const today = new Date().toISOString().slice(0, 10);
@@ -69,12 +102,32 @@ async function weeklySummary(store: Store) {
       `Found this week: ${s.found_this_week ?? 0}`,
       `Saved: ${s.saved ?? 0} · Preparing: ${s.preparing ?? 0} · Waiting on you: ${s.waiting_on_me ?? 0}`,
       `Submitted: ${s.submitted ?? 0} · Interview: ${s.interview ?? 0} · Results: ${s.result ?? 0}`,
+      ...(await maybeList(store)),
+      ...upcoming(),
       ...(await refereeNudge()),
       ...manualChecks(),
       aiEnabled() ? `AI spend this month: $${spent.toFixed(2)} of $${settings.aiMonthlyCapUsd}` : "Mode: free (no AI, $0)",
     ].join("\n"),
   );
   await store.setSetting("last_weekly", week);
+}
+
+/** "Maybe" items: might fit, but something needs confirming. Listed once, never in the daily digest. */
+async function maybeList(store: Store): Promise<string[]> {
+  const rows = await store.maybes(8);
+  if (!rows.length) return [];
+  await store.markDigested(rows.map((r) => r.key));
+  return [
+    "",
+    "🤔 <b>Maybe</b> (not in the daily list because something needs confirming):",
+    ...rows.map((r) => `• <a href="${esc(r.official_url)}">${esc(r.title)}</a> — ${esc(r.eligibility.reasons.filter((x) => /confirm|check|not stated|unclear/i.test(x)).slice(0, 2).join("; ") || "check details")}`),
+  ];
+}
+
+/** Calendar entries open now or opening within 60 days. */
+function upcoming(now = new Date()): string[] {
+  const soon = CALENDAR.filter((e) => daysToOpen(e, now) <= 60);
+  return soon.length ? ["", "📅 <b>Open now / opening soon</b> (/calendar for all):", ...soon.map((e) => `${calLine(e)}${isOpen(e, now) ? " 🟢" : ""}`)] : [];
 }
 
 /** Sites that forbid or block bots: a weekly list of links to check by hand. */
@@ -101,8 +154,8 @@ async function refereeNudge(): Promise<string[]> {
   try {
     const { loadProfile } = await import("../lib/config.js");
     const p = loadProfile();
-    const academic = p.referees.some((r) => /lecturer|professor|instructor|teacher|dr\.?\b|tutor|dean|head of department/i.test(`${r.name} ${r.occupation ?? ""}`));
-    return academic ? [] : ["", "🎓 Reminder: add an academic referee (a JKUAT lecturer or Moringa instructor). Most scholarships need one."];
+    const academic = p.referees.some((r) => /lecturer|professor|instructor|teacher|principal|dr\.?\b|tutor|dean|head of department/i.test(`${r.name} ${r.occupation ?? ""}`));
+    return academic ? [] : ["", "🎓 Reminder: add an academic referee (a secondary-school teacher or principal, or a Moringa instructor). Most scholarships need one."];
   } catch {
     return [];
   }
@@ -113,6 +166,7 @@ export async function runHourly() {
   if (await store.isPaused()) return log.info("paused");
   await sendInstantAlerts(store);
   await deadlineReminders(store);
+  await calendarReminders(store);
   await brokenSourceAlert(store);
   await weeklySummary(store);
 }

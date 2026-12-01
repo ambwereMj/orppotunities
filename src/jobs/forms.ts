@@ -1,3 +1,4 @@
+import type { OppType } from "../types.js";
 /**
  * Form helper (GitHub Actions, every 20 min; exits at once when nothing is queued).
  * For each queued item: open the real application form in a headless browser, read every field,
@@ -9,6 +10,7 @@ import { Store } from "../db/store.js";
 import { log } from "../lib/log.js";
 import { loadLatestProfile } from "../lib/profile-sync.js";
 import { answerSheet, type Answer } from "../forms/answers.js";
+import { profileForTrack, trackFor } from "../lib/track.js";
 import { fillPreview, readForm, screenshot, withBrowser } from "../forms/reader.js";
 import { NO_BOTS } from "../apply/pack.js";
 import { askQuestion, ownerChatId, sendMessage } from "../telegram/api.js";
@@ -118,7 +120,8 @@ async function main() {
           if (id) await store.setSetting(`question:${id}`, { key: row.key, item: "form_url" });
           continue;
         }
-        const answers = answerSheet(usable, prof, stored);
+        const track = row.eligibility.track ?? trackFor(row.type as OppType, row.title);
+        const answers = answerSheet(usable, profileForTrack(prof, track), stored, track);
         const filled = await fillPreview(page, answers);
         for (const msg of chunk(sheetText(row.title, read.url, answers, read))) await sendMessage(msg, undefined, chatId);
         await sendPhoto(chatId, await screenshot(page), `Preview: ${filled} field(s) filled from your profile on a test copy. Nothing was submitted.`);

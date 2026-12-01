@@ -1,6 +1,7 @@
 import type { OppRow } from "../db/store.js";
 import type { InlineButton } from "./api.js";
 import { daysUntil } from "../pipeline/eligibility.js";
+import { TRACK_LABEL } from "../lib/track.js";
 
 export const esc = (s: string | null | undefined) =>
   (s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -39,6 +40,7 @@ export function formatOpp(row: OppRow, index?: number): string {
   }
   lines.push(`⏰ ${esc(deadlineText(row))}`);
   lines.push(`⭐ Fit ${row.score}/100 — ${esc(row.score_reason)}`);
+  if (row.eligibility.track && row.type !== "remote_work") lines.push(TRACK_LABEL[row.eligibility.track]);
   if (row.verdict === "check") lines.push(`🔎 Check: ${esc(row.eligibility.reasons.join("; "))}`);
   if (row.flagged) lines.push(`⚠️ Flagged: ${esc(row.scam.reasons.join("; "))}`);
   lines.push(`🔗 <a href="${esc(row.official_url)}">Official page</a>`);

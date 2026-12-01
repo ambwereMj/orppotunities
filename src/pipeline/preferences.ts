@@ -1,21 +1,23 @@
 import type { EligibilityResult, Extracted, Lead } from "../types.js";
+import { trackFor, type Track } from "../lib/track.js";
 
 /**
- * YOUR PREFERENCES (set 20 Nov 2026). These override everything else.
+ * YOUR PREFERENCES (updated 1 Dec 2026). These override everything else.
  *
- *  Scholarships  → FULLY FUNDED only, and related to electrical / electronic / computer engineering
- *                  (or open to all fields including engineering).
- *  Jobs / remote → anything whose qualifications are within reach: no senior roles, no licensed
- *                  professions, no "3+ years experience".
- *  Everything else (programmes, fellowships, competitions, hackathons, internships…) → must either
- *                  fund TRAVEL or BUILD you (mentorship, research, leadership, prizes, real projects).
- *  Never         → AI-training / data-annotation work, bootcamps, online unpaid courses.
+ *  Scholarships  → FULLY FUNDED, ENGINEERING (electrical/computer first), studying ABROAD in a
+ *                  country on your list. Undergraduate degrees (you apply as a KCSE graduate) or
+ *                  exchange / research programmes (student track). Master's/PhD ignored.
+ *  Jobs / remote → part-time / freelance / contract within reach (no full-time, no senior,
+ *                  no licensed professions, no 3+ years). Kenya remote/hybrid preferred.
+ *  Everything else → must fund TRAVEL or BUILD you.
+ *  Never         → AI-training work, bootcamps, unpaid online courses, ANY application fee.
  */
 
 export interface PreferenceResult {
   drop: string | null; // reason the item is excluded
   notes: string[]; // shown with the item
   boost: number; // added to the score
+  track: Track;
 }
 
 const NEVER: [RegExp, string][] = [
@@ -40,6 +42,80 @@ const COUNTRY =
 /** Common words in Portuguese/Spanish/French/German job titles (local-language roles). */
 const NON_ENGLISH_TITLE = /\b(analista|desarrollador|desenvolvedor|ingeniero|engenheiro|júnior|pleno|vaga|práctica|estagiário|stagiaire|ingénieur|développeur|entwickler|werkstudent|praktikum)\b/i;
 
+/** Countries with stronger education systems that you chose (1 Dec 2026), with their web domains. */
+const DESTINATIONS: [string, RegExp, string[]][] = [
+  ["USA", /\b(united states|u\.s\.a?\.?|usa|america)\b/i, ["edu"]],
+  ["Canada", /\b(canada|canadian)\b/i, ["ca"]],
+  ["UK", /\b(united kingdom|uk|britain|british|england|scotland|wales|chevening|commonwealth scholarship commission)\b/i, ["uk"]],
+  ["Ireland", /\b(ireland|irish)\b/i, ["ie"]],
+  ["Germany", /\b(germany|german|daad|deutschland)\b/i, ["de"]],
+  ["Netherlands", /\b(netherlands|dutch|holland|delft|eindhoven|twente)\b/i, ["nl"]],
+  ["Switzerland", /\b(switzerland|swiss|eth zurich|epfl)\b/i, ["ch"]],
+  ["Austria", /\b(austria|austrian)\b/i, ["at"]],
+  ["Belgium", /\b(belgium|belgian|ku leuven|vlir)\b/i, ["be"]],
+  ["France", /\b(france|french|eiffel)\b/i, ["fr"]],
+  ["Sweden", /\b(sweden|swedish)\b/i, ["se"]],
+  ["Norway", /\b(norway|norwegian)\b/i, ["no"]],
+  ["Denmark", /\b(denmark|danish)\b/i, ["dk"]],
+  ["Finland", /\b(finland|finnish)\b/i, ["fi"]],
+  ["Italy", /\b(italy|italian)\b/i, ["it"]],
+  ["Spain", /\b(spain)\b/i, ["es"]],
+  ["Hungary", /\b(hungary|hungarian|stipendium hungaricum)\b/i, ["hu"]],
+  ["Czechia", /\b(czechia|czech republic|czech)\b/i, ["cz"]],
+  ["Poland", /\b(poland)\b/i, ["pl"]],
+  ["Japan", /\b(japan|japanese|mext|oist|monbukagakusho)\b/i, ["jp"]],
+  ["South Korea", /\b(south korea|korea|korean|gks|kaist|postech)\b/i, ["kr"]],
+  ["China", /\b(china|chinese government|csc scholarship|campus ?china)\b/i, ["cn"]],
+  ["Taiwan", /\b(taiwan|taiwanese)\b/i, ["tw"]],
+  ["Hong Kong", /\b(hong kong|hku|hkust|cuhk)\b/i, ["hk"]],
+  ["Singapore", /\b(singapore|nus|ntu singapore)\b/i, ["sg"]],
+  ["Australia", /\b(australia|australian)\b/i, ["au"]],
+  ["New Zealand", /\b(new zealand|manaaki)\b/i, ["nz"]],
+  ["Israel", /\b(israel|israeli|technion|weizmann)\b/i, ["il"]],
+  ["Türkiye", /\b(t[üu]rkiye|turkey|t[üu]rkiye burslar[ıi])\b/i, ["tr"]],
+  ["Saudi Arabia (KAUST)", /\bkaust\b/i, []],
+];
+/** Places not on your list (study in Africa, South/South-East Asia, Gulf, Russia…). */
+const OTHER_DESTINATION =
+  /\b(kenya|uganda|rwanda|tanzania|ethiopia|nigeria|ghana|south africa|egypt|morocco|mauritius|botswana|zambia|india|pakistan|bangladesh|sri lanka|malaysia|indonesia|thailand|philippines|vietnam|brunei|russia|belarus|kazakhstan|uae|dubai|qatar|kuwait|oman|bahrain|cyprus|serbia|romania|bulgaria|ukraine|georgia|azerbaijan|mexico|brazil|morocco|algeria|tunisia)\b/i;
+const OTHER_TLD = /\.(ke|ug|rw|tz|et|ng|gh|za|eg|ma|mu|bw|zm|in|pk|bd|lk|my|id|th|ph|vn|bn|ru|by|kz|ae|qa|kw|om|bh|cy|rs|ro|bg|ua|ge|az|mx|br)$/i;
+
+export interface Destination {
+  ok: boolean | null; // null = not stated
+  country: string | null;
+}
+
+/** Where you would study, from the title, provider, official web address and "study in X" text. */
+export function destination(title: string, provider: string, url: string, pageText = ""): Destination {
+  const head = `${title} ${provider}`;
+  const tld = (() => {
+    try {
+      return new URL(url).hostname.split(".").pop() ?? "";
+    } catch {
+      return "";
+    }
+  })();
+  for (const [name, re] of DESTINATIONS) if (re.test(head)) return { ok: true, country: name };
+  const other = head.match(OTHER_DESTINATION);
+  if (other && /\b(in|study in|universit\w* (of|in)|government|scholarships? (in|at|for study in))\b/i.test(head)) return { ok: false, country: other[0] };
+  for (const [name, , tlds] of DESTINATIONS) if (tlds.includes(tld)) return { ok: true, country: name };
+  if (OTHER_TLD.test(`.${tld}`)) return { ok: false, country: `.${tld} site` };
+  const studyIn = pageText.slice(0, 6000).match(/\b(?:study|studies|studying|hosted|held|takes? place)\s+(?:\w+\s+){0,2}in\s+([A-Z][a-zA-Zü]+(?: [A-Z][a-z]+)?)/);
+  if (studyIn) {
+    for (const [name, re] of DESTINATIONS) if (re.test(studyIn[1])) return { ok: true, country: name };
+    if (OTHER_DESTINATION.test(studyIn[1])) return { ok: false, country: studyIn[1] };
+  }
+  return { ok: null, country: null };
+}
+
+const LATER_DEGREE = /\b(master'?s|masters|msc|m\.sc|meng|mba|llm|ph\.?d|doctoral|doctorate|postgraduate|post-graduate|postdoc\w*)\b/i;
+const UNDERGRAD = /\b(undergraduate|bachelor'?s?|bsc|b\.sc|beng|first degree|all levels|any level)\b/i;
+const OTHER_ENGINEERING = /\b(engineering|engineer|mechanical|civil|chemical|aerospace|materials|industrial|biomedical engineering|mining|petroleum|structural)\b/i;
+const FULL_TIME = /\b(full[- ]time|fulltime|40 ?h(ours)?( per|\/) ?week|permanent( role| position)?)\b/i;
+const PART_TIME = /\b(part[- ]time|freelance|contract(or)?|project[- ]based|flexible hours|hourly|gig|per task)\b/i;
+const LATER_COSTS =
+  /\b(ielts|toefl|duolingo english test|medical (examination|exam|check|report)|visa (application )?fee|health insurance (is )?(not covered|at your own cost)|police clearance)\b/gi;
+
 /** Years of experience the posting asks for (largest number stated), or null. */
 export function yearsRequired(text: string): number | null {
   let max: number | null = null;
@@ -56,59 +132,91 @@ export function applyPreferences(lead: Lead, x: Extracted, el: EligibilityResult
   const title = `${x.title || lead.title}`;
   const text = `${title} ${lead.summary ?? ""} ${x.fundingDetails.value ?? ""} ${x.howToApply.value ?? ""}`;
   const all = `${text} ${pageText.slice(0, 20000)}`;
+  const track = trackFor(lead.type, `${title} ${lead.summary ?? ""} ${x.studyLevels.value.join(" ")}`);
+  const result = (drop: string | null): PreferenceResult => ({ drop, notes, boost, track });
 
-  for (const [re, why] of NEVER) if (re.test(`${title} ${lead.summary ?? ""}`)) return { drop: why, notes, boost };
+  for (const [re, why] of NEVER) if (re.test(`${title} ${lead.summary ?? ""}`)) return result(why);
+
+  // Master's / PhD: ignored (you said so). Fellowships for graduates too.
+  const levels = x.studyLevels.value.join(" ");
+  const laterOnly = (LATER_DEGREE.test(title) && !UNDERGRAD.test(title)) || (LATER_DEGREE.test(levels) && !UNDERGRAD.test(`${title} ${levels}`));
+  if ((lead.type === "scholarship" || lead.type === "program") && laterOnly)
+    return result("Master's / PhD level (you said ignore)");
+
+  // Costs that come later (not application fees, which are rejected by the scam filter).
+  const later = [...new Set([...all.matchAll(LATER_COSTS)].map((m) => m[0].toUpperCase().startsWith("IELTS") || /toefl|duolingo/i.test(m[0]) ? "English test" : m[0].toLowerCase()))];
+  if (later.length && lead.type !== "remote_work") notes.push(`⚠️ Possible later cost (not an application fee): ${later.join(", ")}.`);
 
   if (lead.type === "scholarship") {
-    // Fully funded only.
     const f = x.funding.value;
-    if (f === "partial" || f === "none") return { drop: "not fully funded", notes, boost };
+    if (f === "partial" || f === "none") return result("not fully funded");
     if (f !== "full") {
       if (FULLY_FUNDED_CLAIM.test(text)) notes.push("Listed as fully funded, but the official page doesn't spell out tuition + living costs — confirm before applying.");
-      else return { drop: "funding not stated as full", notes, boost };
+      else return result("funding not stated as full");
     }
-    if (BUSINESS.test(title)) return { drop: "business / management programme", notes, boost };
-    // Related to electrical / computer engineering.
+    if (BUSINESS.test(title)) return result("business / management programme");
+
+    // Abroad, in a country on your list.
+    const dest = destination(title, `${x.provider} ${lead.provider ?? ""}`, x.officialUrl || lead.url, pageText);
+    if (dest.ok === false) return result(`study destination not on your country list (${dest.country})`);
+    if (dest.ok) {
+      notes.push(`Destination: ${dest.country}.`);
+      boost += 5;
+    } else notes.push("Study country isn't stated — confirm it's one on your list.");
+
+    // Engineering: electrical/computer first, any engineering accepted.
     const fields = x.fields.value.join(" ");
-    if (fields && !ALL_FIELDS.test(fields) && !EE_CE.test(fields)) return { drop: `field not related to electrical/computer engineering (${fields})`, notes, boost };
-    if (EE_CE.test(`${title} ${fields}`)) boost += 10;
-    else if (!fields) notes.push("Field of study isn't stated — check that electrical / computer engineering is covered.");
-    return { drop: null, notes, boost };
+    const fieldText = `${title} ${fields}`;
+    if (fields && !ALL_FIELDS.test(fields) && !EE_CE.test(fields) && !OTHER_ENGINEERING.test(fields)) return result(`not an engineering field (${fields})`);
+    if (/\b(electr\w*|computer|comput\w*|software|telecom\w*|embedded|mechatronic\w*)\b/i.test(fieldText)) boost += 12;
+    else if (OTHER_ENGINEERING.test(fieldText) || EE_CE.test(fieldText)) boost += 6;
+    else if (!fields) notes.push("Field of study isn't stated — confirm engineering is covered.");
+
+    if (/\b(travel|air ?(fare|ticket)|flights?|visa|insurance)\b/i.test(x.fundingDetails.value ?? "")) boost += 3;
+    return result(null);
   }
 
   if (lead.type === "remote_work" || (lead.type === "internship" && PAID.test(all) && !GROWTH.test(title))) {
-    // Jobs: anything within reach.
-    if (SENIOR.test(title)) return { drop: "senior role", notes, boost };
+    if (SENIOR.test(title)) return result("senior role");
     const where = /,\s*([A-Z][a-zA-Z ]+)\s*$/.exec(title)?.[1] ?? "";
-    if (where && !/kenya|nairobi|africa|remote|worldwide|global|anywhere|emea/i.test(where) && COUNTRY.test(where)) return { drop: `based in ${where}`, notes, boost };
-    if (NON_ENGLISH_TITLE.test(title)) return { drop: "posting not in English (local-language role)", notes, boost };
+    if (where && !/kenya|nairobi|africa|remote|worldwide|global|anywhere|emea/i.test(where) && COUNTRY.test(where)) return result(`based in ${where}`);
+    if (NON_ENGLISH_TITLE.test(title)) return result("posting not in English (local-language role)");
     const loc = lead.location ?? "";
-    if (loc && COUNTRY.test(loc) && !/kenya|africa|worldwide|anywhere|global|emea|remote|unspecified/i.test(loc)) return { drop: `limited to ${loc}`, notes, boost };
-    if (LICENSED.test(title)) return { drop: "needs a professional licence", notes, boost };
+    if (loc && COUNTRY.test(loc) && !/kenya|africa|worldwide|anywhere|global|emea|remote|unspecified/i.test(loc)) return result(`limited to ${loc}`);
+    if (LICENSED.test(title)) return result("needs a professional licence");
     const yrs = yearsRequired(all);
-    if (yrs !== null && yrs >= 3) return { drop: `asks for ${yrs}+ years of experience`, notes, boost };
+    if (yrs !== null && yrs >= 3) return result(`asks for ${yrs}+ years of experience`);
     if (yrs !== null && yrs > 0) notes.push(`Asks for ${yrs} year(s) of experience — your projects and Moringa training may count; check.`);
     if (/\b(junior|entry[- ]level|graduate|intern|trainee|associate)\b/i.test(title)) boost += 6;
-    // You have about 2 hours a day: part-time / freelance / contract work fits best.
-    if (/\b(part[- ]time|freelance|contract(or)?|project[- ]based|flexible hours|hourly|gig)\b/i.test(all)) {
+    if (/\b(kenya|nairobi)\b/i.test(`${loc} ${title}`) || /\bhybrid\b/i.test(`${title} ${loc}`)) {
+      boost += 5;
+      notes.push("Kenya-based / hybrid.");
+    }
+    const tags = `${title} ${lead.summary ?? ""} ${(lead.tags ?? []).join(" ")} ${pageText.slice(0, 8000)}`;
+    if (PART_TIME.test(tags)) {
       boost += 8;
       notes.push("Part-time / flexible — fits your ~2 hours a day.");
-    } else if (/\b(full[- ]time|40 ?h(ours)?( per|\/) ?week)\b/i.test(all)) {
-      boost -= 6;
-      notes.push("Full-time role — you have about 2 hours a day; only apply if they accept part-time.");
+    } else if (FULL_TIME.test(tags) && lead.type === "remote_work") {
+      return result("full-time job (you said no full-time jobs)");
     }
-    return { drop: null, notes, boost };
+    return result(null);
   }
 
   // Programmes, fellowships, competitions, internships, skills: travel or growth.
   const travel = TRAVEL.test(all) && /(funded|covered|paid|provided|sponsored|reimburs|free of charge|at no cost)/i.test(all);
   const growth = GROWTH.test(`${title} ${lead.summary ?? ""}`) || lead.type === "internship";
-  if (lead.type === "skills" && !PAID.test(all)) return { drop: "training without pay/stipend", notes, boost };
-  if (!travel && !growth) return { drop: "doesn't fund travel or build skills/career", notes, boost };
+  if (lead.type === "skills" && !PAID.test(all)) return result("training without pay/stipend");
+  if (!travel && !growth) return result("doesn't fund travel or build skills/career");
   if (travel) {
     notes.push("Funds travel.");
     boost += 6;
+    const dest = destination(title, `${x.provider} ${lead.provider ?? ""}`, x.officialUrl || lead.url, pageText);
+    if (dest.ok) {
+      notes.push(`Destination: ${dest.country}.`);
+      boost += 3;
+    }
   }
+  if (lead.type === "internship" && /\b(kenya|nairobi)\b/i.test(`${lead.location ?? ""} ${title}`)) boost += 4;
   if (/\b(prize|award|cash|\$\s?\d)/i.test(text)) boost += 2;
-  return { drop: null, notes, boost };
+  return result(null);
 }

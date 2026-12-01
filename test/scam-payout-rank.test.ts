@@ -34,23 +34,18 @@ describe("scam filter", () => {
     expect(r.flagged).toBe(true);
     expect(r.reasons[0]).toContain("unofficial email");
   });
-  it("application fee on a university domain is flagged, elsewhere rejected", () => {
+  it("any application fee is rejected — even on a university or official programme page (rule of 1 Dec 2026)", () => {
     const x = extracted({ applicationFee: ev<string | null>("USD 50 application fee", "q") });
-    expect(scamCheck(clean, x, "https://admissions.uni.ac.uk/apply").reject).toBe(false);
-    expect(scamCheck(clean, x, "https://admissions.uni.ac.uk/apply").flagged).toBe(true);
+    expect(scamCheck(clean, x, "https://admissions.uni.ac.uk/apply").reject).toBe(true);
     expect(scamCheck(clean, x, "https://free-scholarships.example.com").reject).toBe(true);
+    expect(scamCheck("Please pay the application fee of JPY 5,000 by credit card when you submit.", null, "https://admissions.oist.jp/apply").reject).toBe(true);
+    expect(scamCheck("A non-refundable fee is charged.", null, "https://x.example").reject).toBe(true);
+    expect(scamCheck("Send your M-Pesa PIN to confirm.", null, "https://x.example").reject).toBe(true);
   });
-  it("fee on an official programme page we watch (e.g. OIST) is flagged, not rejected", () => {
-    const x = extracted({ applicationFee: ev<string | null>("The application fee is 5,000 JPY", "q") });
-    const r = scamCheck(clean, x, "https://admissions.oist.jp/apply", { officialSource: true });
-    expect(r.reject).toBe(false);
-    expect(r.flagged).toBe(true);
-    expect(scamCheck(clean, x, "https://admissions.oist.jp/apply").reject).toBe(true);
-    const text = "Please pay the application fee of JPY 5,000 by credit card when you submit.";
-    expect(scamCheck(text, null, "https://admissions.oist.jp/apply", { officialSource: true }).reject).toBe(false);
-    // Upfront-payment and PIN requests are rejected everywhere, even on official pages.
-    expect(scamCheck("Make an upfront payment to start the programme.", null, "https://x.example", { officialSource: true }).reject).toBe(true);
-    expect(scamCheck("Send your M-Pesa PIN to confirm.", null, "https://x.example", { officialSource: true }).reject).toBe(true);
+  it("fee-free wording is not a fee", () => {
+    expect(scamCheck("There is no application fee of USD 0 for Kenyan applicants.", null, "https://x.example").reject).toBe(false);
+    expect(scamCheck("The application fee is waived for 2027 applicants.", null, "https://x.example").reject).toBe(false);
+    expect(scamCheck("Application fee waiver available in 2027.", null, "https://x.example").reject).toBe(false);
   });
   it("'no application fee' is not a fee", () => {
     expect(scamCheck(clean, extracted({ applicationFee: ev<string | null>("No application fee", "q") }), "https://x.com").flagged).toBe(false);

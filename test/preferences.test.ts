@@ -1,6 +1,6 @@
 /** Your preferences (20 Nov 2026), tested on items you actually tapped. */
 import { describe, expect, it } from "vitest";
-import { applyPreferences, yearsRequired } from "../src/pipeline/preferences.js";
+import { applyPreferences, destination, yearsRequired } from "../src/pipeline/preferences.js";
 import { prefilter } from "../src/pipeline/prefilter.js";
 import type { Funding, OppType } from "../src/types.js";
 import { ev, extracted, lead } from "./helpers.js";
@@ -33,8 +33,8 @@ describe("scholarships: fully funded + electrical/computer engineering only", ()
     expect(r.boost).toBeGreaterThan(0);
   });
   it("drops business/management and other fields", () => {
-    expect(judge("scholarship", "Oxford Saïd Future Leaders Scholarships 2027 (MBA)", { funding: "full" }).drop).toContain("business");
-    expect(judge("scholarship", "Law Excellence Scholarship", { funding: "full", fields: ["law"] }).drop).toContain("field not related");
+    expect(judge("scholarship", "Oxford Saïd Future Leaders Scholarships 2027 (MBA)", { funding: "full" }).drop).toMatch(/business|Master/);
+    expect(judge("scholarship", "Law Excellence Scholarship", { funding: "full", fields: ["law"] }).drop).toContain("not an engineering field");
   });
   it("all-fields scholarships stay", () => {
     expect(judge("scholarship", "Commonwealth Scholarship", { funding: "full", fields: ["all fields"] }).drop).toBeNull();
@@ -113,11 +113,60 @@ describe("round-ups are not single opportunities", () => {
 });
 
 describe("availability: about 2 hours a day (20 Nov)", () => {
-  it("ranks part-time/freelance up and flags full-time", () => {
+  it("ranks part-time/freelance up and drops full-time jobs (1 Dec)", () => {
     const pt = judge("remote_work", "Frontend Developer", { funding: "paid", page: "This is a part-time, flexible hours contract role." });
     const ft = judge("remote_work", "Frontend Developer", { funding: "paid", page: "This is a full-time position." });
-    expect(pt.boost).toBeGreaterThan(ft.boost);
-    expect(ft.notes.join(" ")).toContain("Full-time");
-    expect(ft.drop).toBeNull(); // flagged, not hidden
+    expect(pt.drop).toBeNull();
+    expect(pt.boost).toBeGreaterThan(0);
+    expect(ft.drop).toContain("full-time");
+  });
+});
+
+describe("1 Dec 2026: abroad, engineering, undergraduate / exchange only", () => {
+  const ff = { funding: "full" as Funding };
+  it("keeps scholarships in your country list and says where", () => {
+    const r = judge("scholarship", "Stipendium Hungaricum Scholarship 2027", { ...ff, fields: ["engineering"] });
+    expect(r.drop).toBeNull();
+    expect(r.notes.join(" ")).toContain("Hungary");
+    expect(judge("scholarship", "MEXT Undergraduate Scholarship (Japan)", ff).drop).toBeNull();
+  });
+  it("drops study destinations not on your list", () => {
+    expect(judge("scholarship", "Fully Funded Scholarships in Malaysia for Engineering", ff).drop).toContain("not on your country list");
+    expect(judge("scholarship", "University of Nairobi Engineering Scholarship in Kenya", ff).drop).toContain("not on your country list");
+  });
+  it("unknown study country → kept but needs confirming (goes to the maybe list)", () => {
+    const r = judge("scholarship", "Global Excellence Engineering Award", ff);
+    expect(r.drop).toBeNull();
+    expect(r.notes.join(" ")).toMatch(/confirm/);
+  });
+  it("reads the country from the official web address", () => {
+    expect(destination("Excellence Scholarship", "", "https://www.tu-example.de/en/scholarship").country).toBe("Germany");
+    expect(destination("Excellence Scholarship", "", "https://www.uni-example.ac.in/s").ok).toBe(false);
+  });
+  it("electrical/computer engineering ranks above other engineering, which is still kept", () => {
+    const ee = judge("scholarship", "Hungary scholarship", { ...ff, fields: ["electrical engineering"] });
+    const civ = judge("scholarship", "Hungary scholarship", { ...ff, fields: ["civil engineering"] });
+    expect(civ.drop).toBeNull();
+    expect(ee.boost).toBeGreaterThan(civ.boost);
+    expect(judge("scholarship", "Hungary scholarship", { ...ff, fields: ["public health"] }).drop).toContain("not an engineering field");
+  });
+  it("ignores Master's and PhD", () => {
+    expect(judge("scholarship", "DAAD Master's Scholarship in Germany", ff).drop).toContain("Master");
+    expect(judge("program", "PhD Fellowship in Robotics", ff).drop).toContain("Master");
+    expect(judge("scholarship", "Bachelor's and Master's scholarships in Germany", ff).drop).toBeNull();
+  });
+  it("chooses the track: degree scholarships = KCSE graduate; exchange/research = student", () => {
+    expect(judge("scholarship", "Stipendium Hungaricum Bachelor Scholarship", ff).track).toBe("hs");
+    expect(judge("program", "KAUST Visiting Student Research Program (VSRP)", ff).track).toBe("student");
+    expect(judge("internship", "Summer Research Internship in Japan", ff).track).toBe("student");
+    expect(judge("remote_work", "Frontend Developer", { funding: "paid" }).track).toBe("hs");
+  });
+  it("notes later costs like English tests and visa medicals", () => {
+    const r = judge("scholarship", "Hungary scholarship", { ...ff, page: "Applicants must submit IELTS results and a medical examination report." });
+    expect(r.notes.join(" ")).toContain("later cost");
+  });
+  it("Kenya-based or hybrid roles rank higher", () => {
+    const ke = applyPreferences(lead({ type: "remote_work", title: "Junior Developer (Hybrid)", location: "Nairobi, Kenya" }), extracted({ title: "Junior Developer (Hybrid)", funding: ev<Funding>("paid", "q") }), el(), "Part-time role.");
+    expect(ke.notes.join(" ")).toContain("Kenya");
   });
 });

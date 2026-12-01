@@ -88,3 +88,21 @@ describe("CV: strongest subjects", () => {
     expect(strongSubjects({ English: "C" })).toBeNull();
   });
 });
+
+describe("KCSE-graduate CV (no university)", () => {
+  it("leads with KCSE and leaves the current university out", async () => {
+    const { profileForTrack } = await import("../src/lib/track.js");
+    const p = {
+      ...profile,
+      education: [
+        { level: "undergraduate", qualification: "BSc X", institution: "Uni (U)", current: true, year_of_study: 3 },
+        { level: "secondary", qualification: "KCSE", institution: "Example High", grade: "B+", subjects: { "Computer Studies": "A" } },
+      ],
+    };
+    const hs = profileForTrack(p, "hs");
+    expect(hs.education.map((e) => e.institution)).toEqual(["Example High"]);
+    expect(summary(hs)).toContain("KCSE graduate (mean grade B+, Computer Studies A)");
+    expect(summary(hs)).not.toContain("Uni");
+    expect(profileForTrack(p, "student").education).toHaveLength(2);
+  });
+});

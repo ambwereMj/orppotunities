@@ -145,8 +145,13 @@ describe("pack", () => {
 });
 
 describe("documents you've said you don't have", () => {
-  it("transcript: explains how to get one instead of asking again", () => {
-    const item = buildChecklist("Applicants must submit an academic transcript.", { ...prof, documents_unavailable: ["transcript"], documents: ["kcse_results"] } as Profile).find((i) => i.id === "transcript")!;
+  it("transcript on the KCSE-graduate track: the KCSE result slip is the record", () => {
+    const item = buildChecklist("Applicants must submit an academic transcript.", { ...prof, documents: ["kcse_results"] } as Profile, { track: "hs" }).find((i) => i.id === "transcript")!;
+    expect(item.status).toBe("ready");
+    expect(item.note).toContain("KCSE result slip");
+  });
+  it("transcript on the student track: explains how to get one instead of asking again", () => {
+    const item = buildChecklist("Applicants must submit an academic transcript.", { ...prof, documents_unavailable: ["transcript"], documents: ["kcse_results"] } as Profile, { track: "student" }).find((i) => i.id === "transcript")!;
     expect(item.note).toContain("don't have a JKUAT transcript yet");
     expect(item.note).toContain("KCSE result slip");
   });

@@ -67,7 +67,7 @@ export async function processLead(lead: Lead, profile: Profile, budget: Budget, 
       eligibility.reasons.push("couldn't find the official page — link is the listing site");
       if (eligibility.verdict === "eligible") eligibility.verdict = "check";
     }
-    const scam = scamCheck(`${pageText}\n${lead.summary ?? ""}`, x, officialUrl, { officialSource: !!lead.watched && !lead.aggregator });
+    const scam = scamCheck(`${pageText}\n${lead.summary ?? ""}`, x, officialUrl);
     if (scam.reject) {
       eligibility.verdict = "ineligible";
       eligibility.reasons.push(`rejected by scam filter: ${scam.reasons.join("; ")}`);
@@ -91,6 +91,7 @@ export async function processLead(lead: Lead, profile: Profile, budget: Budget, 
 /** Apply your stated preferences: exclude what you don't want, add notes, adjust the score. */
 export function withPreferences(lead: Lead, x: Extracted, el: EligibilityResult, scored: Scored, pageText: string) {
   const pref = applyPreferences(lead, x, el, pageText);
+  el.track = pref.track;
   if (pref.drop) {
     el.verdict = "ineligible";
     el.reasons.push(`your preferences: ${pref.drop}`);

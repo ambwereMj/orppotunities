@@ -1,3 +1,4 @@
+import type { OppType } from "../types.js";
 import { Packer } from "docx";
 import type { Profile } from "../lib/config.js";
 import type { OppRow } from "../db/store.js";
@@ -6,6 +7,7 @@ import { htmlToText } from "../pipeline/resolve.js";
 import { isClosed } from "../pipeline/extract-rules.js";
 import { buildCv } from "../cv/build-cv.js";
 import { tailorProfile } from "./tailor.js";
+import { profileForTrack, trackFor, type Track } from "../lib/track.js";
 import { buildChecklist, type ChecklistItem } from "./requirements.js";
 import { letterOutlineBuffer, refereeRequests } from "./letter.js";
 
@@ -19,6 +21,7 @@ export interface Pack {
   closed: string | null;
   noBots: boolean;
   pageFetched: boolean;
+  track: Track;
 }
 
 const slug = (s: string) => s.replace(/[^a-z0-9]+/gi, "_").replace(/^_|_$/g, "").slice(0, 40);
@@ -46,14 +49,16 @@ export async function preparePack(
     pageText = [x.howToApply.quote, x.fundingDetails.quote, x.eligibleNationalities.quote, x.gradeRequirement.quote].filter(Boolean).join(" ");
   }
 
-  const tailored = tailorProfile(prof, pageText);
+  // KCSE-graduate track leaves the current university out of the CV and letter; student track states it.
+  const track = row.eligibility.track ?? trackFor(row.type as OppType, row.title);
+  const tailored = tailorProfile(profileForTrack(prof, track), pageText);
   const cv = await Packer.toBuffer(buildCv(tailored));
   const letter = await letterOutlineBuffer(tailored, row);
   const name = slug(prof.name);
   const what = slug(row.title);
 
   return {
-    checklist: buildChecklist(pageText, prof, { gpaMandatory: row.extracted.gpaMandatory.value }),
+    checklist: buildChecklist(pageText, prof, { gpaMandatory: row.extracted.gpaMandatory.value, track }),
     files: [
       { name: `${name}_CV_${what}.docx`, data: cv },
       { name: `Letter_outline_${what}.docx`, data: letter },
@@ -62,5 +67,6 @@ export async function preparePack(
     closed: pageFetched ? isClosed(pageText.slice(0, 3000)) : null,
     noBots: NO_BOTS.test(new URL(row.official_url).hostname),
     pageFetched,
+    track,
   };
 }

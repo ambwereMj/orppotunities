@@ -55,9 +55,10 @@ export function refereesNeeded(pageText: string): number | null {
   return words[m[1].toLowerCase()] ?? null;
 }
 
-const isAcademic = (occ = "") => /lecturer|professor|instructor|teacher|dr\.?\b|tutor|dean|head of department/i.test(occ);
+const isAcademic = (occ = "") => /lecturer|professor|instructor|teacher|principal|dr\.?\b|tutor|dean|head of department/i.test(occ);
 
-export function buildChecklist(pageText: string, p: Profile, opts: { gpaMandatory?: boolean | null } = {}): ChecklistItem[] {
+export function buildChecklist(pageText: string, p: Profile, opts: { gpaMandatory?: boolean | null; track?: "hs" | "student" } = {}): ChecklistItem[] {
+  const hsTrack = opts.track !== "student";
   const docs = (p as { documents?: string[] }).documents ?? [];
   const has = (d: string) => docs.includes(d);
   return findRequirements(pageText).map(({ id, label, quote }): ChecklistItem => {
@@ -73,7 +74,7 @@ export function buildChecklist(pageText: string, p: Profile, opts: { gpaMandator
         const academic = p.referees.filter((r) => isAcademic(r.occupation)).length;
         const note =
           `${need ? `Needs ${need}. ` : ""}You have ${p.referees.length} referee(s), ${academic} academic.` +
-          (academic === 0 ? " Most programmes want at least one academic referee — ask a JKUAT lecturer or Moringa instructor." : "") +
+          (academic === 0 ? (hsTrack ? " Most programmes want an academic referee — ask a teacher or the principal at your secondary school, or a Moringa instructor." : " Most programmes want an academic referee — ask a university lecturer or a Moringa instructor.") : "") +
           " Request emails below are drafts: nothing is sent until you tap and send them yourself.";
         return { id, label, status: need !== null && p.referees.length < need ? "missing" : "draft", note, quote: q };
       }
@@ -86,6 +87,15 @@ export function buildChecklist(pageText: string, p: Profile, opts: { gpaMandator
       case "passport":
         return { id, label, status: "you", note: p.passport ? "You have a passport — upload the scan yourself. Its number is never sent to any AI." : "Passport status unknown.", quote: q };
       case "transcript":
+        if (hsTrack) {
+          return {
+            id,
+            label,
+            status: has("kcse_results") ? "ready" : "you",
+            note: `You're applying as a KCSE graduate: your academic record is your KCSE result slip${has("kcse_results") ? " (in your vault)" : " (send it to the bot)"}, plus the KCSE certificate. If the programme insists on a university transcript, it isn't a fit for this track.`,
+            quote: q,
+          };
+        }
         if (!has("transcript") && (p as { documents_unavailable?: string[] }).documents_unavailable?.includes("transcript")) {
           return {
             id,
