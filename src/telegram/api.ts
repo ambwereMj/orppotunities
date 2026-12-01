@@ -103,3 +103,51 @@ export async function downloadFile(fileId: string): Promise<Buffer> {
   if (!res.ok) throw new Error(`download failed: HTTP ${res.status}`);
   return Buffer.from(await res.arrayBuffer());
 }
+
+/** Replace a message's text and buttons (used when you tick a plan step). */
+export function editText(chatId: number | string, messageId: number, text: string, buttons?: InlineButton[][]) {
+  return call("editMessageText", {
+    chat_id: chatId,
+    message_id: messageId,
+    text,
+    parse_mode: "HTML",
+    link_preview_options: { is_disabled: true },
+    ...(buttons ? { reply_markup: { inline_keyboard: buttons } } : {}),
+  });
+}
+
+/** The tap menu under the chat box, and the "/" command list. */
+export const MENU: Record<string, string> = {
+  "📋 Today": "/today",
+  "🎯 Plan": "/plan",
+  "💾 Saved": "/saved",
+  "📅 Calendar": "/calendar",
+  "📁 Docs": "/docs",
+  "❓ Help": "/help",
+};
+
+export const COMMANDS: { command: string; description: string }[] = [
+  { command: "today", description: "Today's leads again (and why others were left out)" },
+  { command: "plan", description: "Step-by-step plan for open scholarships (tick steps off)" },
+  { command: "saved", description: "Saved and in-progress items" },
+  { command: "deadlines", description: "Deadlines in the next 7 days" },
+  { command: "calendar", description: "Yearly scholarship windows" },
+  { command: "docs", description: "Your stored documents" },
+  { command: "tracker", description: "Everything by status" },
+  { command: "web", description: "Private tracker page link" },
+  { command: "pause", description: "Stop all automation" },
+  { command: "resume", description: "Start again" },
+  { command: "help", description: "All commands" },
+];
+
+export async function sendWithMenu(text: string, chatId: string) {
+  const keys = Object.keys(MENU);
+  await call("setMyCommands", { commands: COMMANDS });
+  return call("sendMessage", {
+    chat_id: chatId,
+    text,
+    parse_mode: "HTML",
+    link_preview_options: { is_disabled: true },
+    reply_markup: { keyboard: [keys.slice(0, 2), keys.slice(2, 4), keys.slice(4, 6)].map((r) => r.map((t) => ({ text: t }))), resize_keyboard: true, is_persistent: true },
+  });
+}

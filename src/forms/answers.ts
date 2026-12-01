@@ -67,7 +67,7 @@ export function answerField(f: FormField, p: Profile, storedDocs: DocType[] = []
   const uni = p.education.find((e) => e.current);
   const school = p.education.find((e) => e.level === "secondary");
   const ts = p.technical_skills ?? {};
-  // Passport name wins: given names "MELVINE JERRY" -> first "Melvine", middle "Jerry".
+  // Passport name wins: given names "JANE MARY" -> first "Jane", middle "Mary".
   const titleCase = (s: string) => s.toLowerCase().replace(/(^|[\s'-])\p{L}/gu, (m) => m.toUpperCase());
   const given = p.legal_name ? titleCase(p.legal_name.given_names).split(/\s+/) : p.name.split(/\s+/).slice(0, -1);
   const first = given[0] ?? p.name.split(/\s+/)[0];

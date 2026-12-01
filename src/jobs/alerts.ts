@@ -8,6 +8,15 @@ import { daysUntil } from "../pipeline/eligibility.js";
 import { esc } from "../telegram/format.js";
 import { CALENDAR, cycleKey, daysToOpen, isOpen, windowText, type CalendarEntry } from "../pipeline/calendar.js";
 import { TRACK_LABEL } from "../lib/track.js";
+import type { RunStats } from "../pipeline/why.js";
+
+/** "This week: 900 listings checked → 120 pages read → 4 leads" (proof the agent is working). */
+export function weekRuns(runs: RunStats[] | null): string[] {
+  const week = (runs ?? []).slice(-7);
+  if (!week.length) return [];
+  const sum = (k: "listings" | "read" | "leads" | "maybes") => week.reduce((a, r) => a + r[k], 0);
+  return [`Checked this week: ${sum("listings")} new listings → ${sum("read")} official pages read → ${sum("leads")} leads, ${sum("maybes")} maybes`];
+}
 
 const calLine = (e: CalendarEntry) => `• <a href="${esc(e.url)}">${esc(e.name)}</a> — ${windowText(e)}`;
 
@@ -68,6 +77,7 @@ export async function weeklyLines(store: Store): Promise<string[]> {
   const broken = await store.brokenSources(3);
   return [
     "📊 <b>Weekly summary</b>",
+    ...weekRuns(await store.getSetting<RunStats[]>("runs")),
     `Found this week: ${s.found_this_week ?? 0}`,
     `Saved: ${s.saved ?? 0} · Preparing: ${s.preparing ?? 0} · Waiting on you: ${s.waiting_on_me ?? 0}`,
     `Submitted: ${s.submitted ?? 0} · Interview: ${s.interview ?? 0} · Results: ${s.result ?? 0}`,

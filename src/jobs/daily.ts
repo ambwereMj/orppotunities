@@ -11,6 +11,7 @@ import { dedupeLeads, hash, normalizeUrl } from "../pipeline/dedupe.js";
 import { prefilter, roundRobin } from "../pipeline/prefilter.js";
 import { pool, processLead } from "../pipeline/process.js";
 import type { Opportunity } from "../types.js";
+import { runStats, type RunStats } from "../pipeline/why.js";
 
 async function main() {
   const profile = loadProfile();
@@ -79,6 +80,14 @@ async function main() {
 
   const shown = stored.filter((o) => o.eligibility.verdict !== "ineligible");
   log.info("done", { stored: stored.length, shown: shown.length, aiUsd: budget.spentRun.toFixed(4), monthUsd: budget.spentThisMonth.toFixed(2) });
+
+  if (store) {
+    // Daily numbers for the 08:00 message and the Sunday summary (last 14 days kept).
+    const today = new Date(Date.now() + 3 * 3_600_000).toISOString().slice(0, 10);
+    const stats = runStats(today, fresh.length, pre.filter((p) => !p.r.keep).length, stored);
+    const runs = ((await store.getSetting<RunStats[]>("runs")) ?? []).filter((r) => r.date !== today);
+    await store.setSetting("runs", [...runs, stats].slice(-14));
+  }
 
   if (settings.dryRun) {
     for (const o of shown.sort((a, b) => b.scored.score - a.scored.score).slice(0, 15)) {

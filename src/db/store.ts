@@ -131,6 +131,19 @@ export class Store {
     return this.ok(r) as OppRow[];
   }
 
+  /** Leads sent in the morning message since `iso` that you haven't dismissed. */
+  async digestedSince(iso: string): Promise<OppRow[]> {
+    const r = await this.db
+      .from("opportunities")
+      .select("*")
+      .gte("digested_at", iso)
+      .eq("verdict", "eligible")
+      .in("status", ["found", "saved", "preparing"])
+      .order("score", { ascending: false })
+      .limit(10);
+    return this.ok(r) as OppRow[];
+  }
+
   /** Items that might fit but need you to confirm something (shown once, in the Sunday summary). */
   async maybes(limit: number): Promise<OppRow[]> {
     const today = new Date().toISOString().slice(0, 10);

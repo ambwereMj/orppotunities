@@ -11,6 +11,9 @@ import { sendMessage } from "../telegram/api.js";
 import { esc } from "../telegram/format.js";
 import { chunks, leadButtons, leadText } from "../telegram/morning.js";
 import { calendarLines, reminderLines, weeklyLines } from "./alerts.js";
+import { activePlans, focusLine } from "../apply/plans.js";
+import { statsLine, type RunStats } from "../pipeline/why.js";
+import type { StoredDoc } from "../vault/docs.js";
 
 const SEND_AT_UTC_HOUR = 5; // 08:00 EAT
 
@@ -31,11 +34,18 @@ async function main() {
   const date = new Date().toLocaleDateString("en-KE", { timeZone: "Africa/Nairobi", weekday: "long", day: "numeric", month: "long" });
   const sunday = new Date(Date.now() + 3 * 3_600_000).getUTCDay() === 0;
   const daily = (await store.getSetting<{ date: string; error: string }>("last_daily_error")) ?? null;
+  const run = ((await store.getSetting<RunStats[]>("runs")) ?? []).find((r) => r.date === today);
+  // Today's focus: the next step of each scholarship plan that is open or opens within 3 weeks.
+  const vault = Object.values((await store.getSetting<Record<string, StoredDoc>>("documents")) ?? {}).map((d) => d.type);
+  const focus: string[] = [];
+  for (const e of activePlans(new Date(), 21)) focus.push(focusLine(e, (await store.getSetting<number[]>(`plan:${e.id}`)) ?? [], vault));
 
   const sections = [
     `☀️ <b>Good morning — ${date}</b>`,
     rows.length ? `🎯 <b>${rows.length} new lead${rows.length === 1 ? "" : "s"}</b>, best first (buttons at the bottom):` : "🎯 No new leads that pass all your filters today.",
     ...rows.map((r, i) => leadText(r, i + 1)),
+    run ? statsLine(run) : "",
+    focus.length ? ["📌 <b>Today's focus</b>", ...focus].join("\n") : "",
     (await reminderLines(store)).join("\n"),
     (await calendarLines(store)).join("\n\n"),
     sunday ? (await weeklyLines(store)).join("\n") : "",

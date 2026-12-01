@@ -48,3 +48,6 @@ jobs:
             *) echo "job=${{ inputs.job }}" >> "$GITHUB_OUTPUT" ;;
           esac
       - run: npm run ${{ steps.pick.outputs.job }}
+      - name: Tell me if the 08:00 message failed (search failures are reported inside it)
+        if: failure() && github.event_name == 'schedule' && steps.pick.outputs.job == 'digest'
+        run: npx tsx src/jobs/notify-failure.ts "${{ steps.pick.outputs.job }}"

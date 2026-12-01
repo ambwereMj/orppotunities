@@ -1,6 +1,10 @@
 import { Store, type OppRow } from "../db/store.js";
 import { aiEnabled, settings } from "../lib/config.js";
-import { answerCallback, askQuestion, editButtons, sendDocument, sendMessage, type InlineButton } from "./api.js";
+import { answerCallback, askQuestion, editButtons, editText, MENU, sendDocument, sendMessage, sendWithMenu, type InlineButton } from "./api.js";
+import { activePlans, planButtons, planEntry, planText, PLANS } from "../apply/plans.js";
+import { leadButtons, leadText } from "./morning.js";
+import { statsLine, type RunStats } from "../pipeline/why.js";
+import { CALENDAR, daysToOpen } from "../pipeline/calendar.js";
 import { loadProfile } from "../lib/config.js";
 import { preparePack } from "../apply/pack.js";
 import { calendarText } from "../jobs/alerts.js";
@@ -22,7 +26,9 @@ const ACK: Record<string, string> = {
   ni: "Got it — fewer like this 🚫",
 };
 
-const HELP = `<b>Commands</b>
+const HELP = `<b>Commands</b> (or use the buttons under the chat box)
+/today – today's leads again, and why others were left out
+/plan – step-by-step plan for open scholarships (tick steps off)
 /saved – saved & in-progress items
 /deadlines – deadlines in the next 7 days
 /calendar – yearly scholarship windows (Hungary, China, Japan, Korea, KAUST)
@@ -99,6 +105,20 @@ export async function handleUpdate(u: TgUpdate, store = new Store()) {
   if (u.callback_query) {
     const data = u.callback_query.data ?? "";
     if (data.startsWith("dt:") || data.startsWith("dg:")) return handleDocCallback(data, u.callback_query.id, String(chatId), store);
+    if (data.startsWith("pl:")) {
+      const [, id, idx] = data.split(":");
+      const e = planEntry(id);
+      if (!e || !PLANS[id]) return answerCallback(u.callback_query.id, "Plan not found");
+      const done = new Set((await store.getSetting<number[]>(`plan:${id}`)) ?? []);
+      const i = Number(idx);
+      if (done.has(i)) done.delete(i);
+      else done.add(i);
+      await store.setSetting(`plan:${id}`, [...done]);
+      const vault = await vaultTypes(store);
+      const m = u.callback_query.message!;
+      await editText(m.chat.id, m.message_id, planText(e, [...done], vault), planButtons(e, [...done], vault));
+      return answerCallback(u.callback_query.id, done.has(i) ? `Step ${i + 1} done ✅` : `Step ${i + 1} undone`);
+    }
     if (data.startsWith("fa:")) {
       await queueForm(store, data.slice(3));
       await answerCallback(u.callback_query.id, "Queued");
@@ -154,12 +174,34 @@ export async function handleUpdate(u: TgUpdate, store = new Store()) {
     }
   }
 
-  const text = (u.message?.text ?? "").trim();
+  const raw = (u.message?.text ?? "").trim();
+  const text = MENU[raw] ?? raw; // menu buttons send their label
   const cmd = text.split(/\s+/)[0].toLowerCase().replace(/@.*/, "");
   switch (cmd) {
     case "/start":
     case "/help":
-      return reply(`👋 Opportunity Agent is running.\n\n${HELP}`);
+      return sendWithMenu(`👋 Opportunity Agent is running. You get one message a day at 08:00.\n\n${HELP}`, String(chatId));
+    case "/today": {
+      const rows = await store.digestedSince(new Date(Date.now() - 30 * 3_600_000).toISOString());
+      const runs = (await store.getSetting<RunStats[]>("runs")) ?? [];
+      const last = runs.at(-1);
+      const head = rows.length ? `📋 <b>Today's leads</b> (${rows.length})` : "📋 No leads in today's message.";
+      await reply([head, ...rows.map((r, i) => leadText(r, i + 1)), last ? statsLine(last) : ""].filter(Boolean).join("\n\n"), rows.length ? leadButtons(rows) : undefined);
+      return;
+    }
+    case "/plan": {
+      const plans = activePlans();
+      if (!plans.length) {
+        const next = [...CALENDAR].filter((e) => PLANS[e.id]).sort((a, b) => daysToOpen(a) - daysToOpen(b))[0];
+        return reply(`No scholarship window is open right now.${next ? ` Next: <b>${esc(next.name)}</b> in ~${daysToOpen(next)} days — I'll put its plan in your morning message 3 weeks before.` : ""}`);
+      }
+      const vault = await vaultTypes(store);
+      for (const e of plans) {
+        const done = (await store.getSetting<number[]>(`plan:${e.id}`)) ?? [];
+        await reply(planText(e, done, vault), planButtons(e, done, vault));
+      }
+      return;
+    }
     case "/pause":
       await store.setPaused(true);
       return reply("⏸ Paused. No searches, digests or alerts until /resume.");
@@ -392,4 +434,10 @@ async function relabelDocument(text: string, chatId: string, store: Store) {
   docs[key] = { ...d, type: to };
   await store.setSetting("documents", docs);
   return send(`✅ <b>${esc(d.name)}</b> is now your ${esc(DOC_TYPES[to])}.${docs[`${key}_previous`] ? " The one stored there before is kept as 'previous' in /docs." : ""}`);
+}
+
+/** Document types in your vault (for steps that tick themselves). */
+async function vaultTypes(store: Store): Promise<string[]> {
+  const docs = (await store.getSetting<Record<string, StoredDoc>>("documents")) ?? {};
+  return Object.values(docs).map((d) => d.type);
 }

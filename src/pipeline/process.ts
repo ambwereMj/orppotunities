@@ -4,6 +4,7 @@ import { BudgetExceeded, type Budget } from "../lib/ai.js";
 import { log } from "../lib/log.js";
 import type { EligibilityResult, Extracted, Lead, Opportunity, Scored } from "../types.js";
 import { applyPreferences } from "./preferences.js";
+import { displayTitle } from "./title.js";
 import { checkEligibility } from "./eligibility.js";
 import { extract } from "./extract.js";
 import { extractWithRules, isClosed } from "./extract-rules.js";
@@ -56,6 +57,7 @@ export async function processLead(lead: Lead, profile: Profile, budget: Budget, 
       ? await extract(pageText, officialUrl, { title: lead.title, type: lead.type }, budget)
       : extractWithRules(pageText, officialUrl, lead);
     if (!x) return { kind: "not_opportunity", reason: "not a specific opportunity" };
+    x.title = displayTitle(x.title || lead.title, x.provider || lead.provider, officialUrl);
 
     const eligibility = checkEligibility(x, lead, profile);
     const closed = isClosed(pageText.slice(0, 3000));
@@ -111,6 +113,7 @@ export function fromFeed(lead: Lead, profile: Profile, weights: Weights): Outcom
     .join(" ");
   const x = extractWithRules(text, lead.url, lead, new Date(), { fromFeed: true });
   if (!x) return { kind: "not_opportunity", reason: "nothing usable in the feed text" };
+  x.title = displayTitle(x.title || lead.title, x.provider || lead.provider, lead.url);
   const eligibility = checkEligibility(x, lead, profile);
   if (eligibility.verdict === "eligible") eligibility.verdict = "check";
   eligibility.reasons.push("site blocks automated reading — details are from its feed; open the link to confirm");
