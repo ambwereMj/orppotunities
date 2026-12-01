@@ -170,3 +170,10 @@ describe("1 Dec 2026: abroad, engineering, undergraduate / exchange only", () =>
     expect(ke.notes.join(" ")).toContain("Kenya");
   });
 });
+
+describe("live run 1 Dec: maybes that weren't real leads", () => {
+  it.each([
+    ["remote_work", "University of the People: Adjunct Instructor - Multiple Disciplines", "degree"],
+    ["program", "United Nations ECA Senior Fellowship Programme 2027", "senior"],
+  ] as const)("%s %s", (type, title, why) => expect(judge(type, title, { funding: "paid" }).drop).toContain(why));
+});

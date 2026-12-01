@@ -184,6 +184,7 @@ export function applyPreferences(lead: Lead, x: Extracted, el: EligibilityResult
     const loc = lead.location ?? "";
     if (loc && COUNTRY.test(loc) && !/kenya|africa|worldwide|anywhere|global|emea|remote|unspecified/i.test(loc)) return result(`limited to ${loc}`);
     if (LICENSED.test(title)) return result("needs a professional licence");
+    if (/\b(adjunct|lecturer|professor|faculty|instructor|tutor - (multiple|graduate))\b/i.test(title)) return result("teaching role that needs a degree");
     const yrs = yearsRequired(all);
     if (yrs !== null && yrs >= 3) return result(`asks for ${yrs}+ years of experience`);
     if (yrs !== null && yrs > 0) notes.push(`Asks for ${yrs} year(s) of experience — your projects and Moringa training may count; check.`);
@@ -203,6 +204,7 @@ export function applyPreferences(lead: Lead, x: Extracted, el: EligibilityResult
   }
 
   // Programmes, fellowships, competitions, internships, skills: travel or growth.
+  if (/\b(senior|mid-career|executive|postdoc\w*)\b/i.test(title)) return result("for senior / mid-career people");
   const travel = TRAVEL.test(all) && /(funded|covered|paid|provided|sponsored|reimburs|free of charge|at no cost)/i.test(all);
   const growth = GROWTH.test(`${title} ${lead.summary ?? ""}`) || lead.type === "internship";
   if (lead.type === "skills" && !PAID.test(all)) return result("training without pay/stipend");
