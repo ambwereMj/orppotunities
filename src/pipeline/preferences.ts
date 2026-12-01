@@ -21,7 +21,7 @@ export interface PreferenceResult {
 }
 
 const NEVER: [RegExp, string][] = [
-  [/\b(ai|llm|model) ?(trainer|training (jobs?|work|tasks?)|tutor|rater|evaluator)\b|\btrain(ing)? (ai|llms?|models?)\b|\brlhf\b|\b(ai|llm) coding tasks\b|\bdata (annotat|label)|\bannotat(or|ion) (jobs?|work|specialist)\b|\bsearch (quality )?rater\b|\bprompt (writer|engineer(ing)? tasks)\b|\boutlier\.ai\b|\bdataannotation\b|\bexpert talent pool\b|\b(ai|llm) (expert|specialist) (network|pool)\b/i, "AI-training / annotation work (you said no)"],
+  [/\b(ai|llm|model) ?(trainer|training (jobs?|work|tasks?)|tutor|rater|evaluator)\b|\btrain(ing)? (ai|llms?|models?)\b|\brlhf\b|\b(ai|llm) coding tasks\b|\bdata (annotat|label)|\bannotat(or|ion) (jobs?|work|specialist)\b|\bsearch (quality )?rater\b|\bprompt (writer|engineer(ing)? tasks)\b|\boutlier\.ai\b|\bdataannotation\b|\bexpert talent pool\b|\b(ai|llm) (expert|specialist) (network|pool)\b|\b(rl|reinforcement learning) environments?\b/i, "AI-training / annotation work (you said no)"],
   [/\bboot ?camps?\b/i, "bootcamp (you said no)"],
   [/\b(mooc|e-?learning|self-paced|free online (course|training)|online (course|courses|training|certificate|certification|learning programme|learning program))\b|\bonline (and|or) (free|self)/i, "online course (you said no unpaid online courses)"],
 ];

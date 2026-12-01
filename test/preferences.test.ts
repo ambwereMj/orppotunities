@@ -177,3 +177,9 @@ describe("live run 1 Dec: maybes that weren't real leads", () => {
     ["program", "United Nations ECA Senior Fellowship Programme 2027", "senior"],
   ] as const)("%s %s", (type, title, why) => expect(judge(type, title, { funding: "paid" }).drop).toContain(why));
 });
+
+describe("1 Dec reset run: AI-training gig worded differently", () => {
+  it("drops 'Build RL Environments for AI'", () => {
+    expect(judge("remote_work", "Terac: Offensive Cybersecurity Engineers: Build RL Environments for AI", { funding: "paid" }).drop).toContain("AI-training");
+  });
+});
