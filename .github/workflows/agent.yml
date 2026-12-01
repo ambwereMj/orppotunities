@@ -2,15 +2,15 @@ name: Opportunity Agent
 # All times UTC. Nairobi = UTC+3. GitHub may start scheduled runs a few minutes late.
 on:
   schedule:
-    - cron: "0 3 * * *"    # 06:00 EAT  daily finder
-    - cron: "0 4 * * *"    # 07:00 EAT  daily digest
-    - cron: "17 1-22/3 * * *" # every 3h (04:17 … 19:17 … 01:17 EAT): alerts, reminders, source health, Sunday summary
+    - cron: "0 2 * * *"    # 05:00 EAT  daily finder (silent)
+    - cron: "40 4 * * *"   # 07:40 EAT  the ONE daily message: waits until 08:00 EAT, then sends
+    - cron: "20 6 * * *"   # 09:20 EAT  backup: sends only if the 08:00 message didn't go out
   workflow_dispatch:
     inputs:
       job:
         description: "Which job to run"
         type: choice
-        options: [daily, digest, alerts, setup, reset-cache]
+        options: [daily, digest, setup, reset-cache, reset-all]
         default: daily
       webhook_base_url:
         description: "Only for setup: the Vercel address, e.g. https://opportunity-agent-mocha.vercel.app"
@@ -43,9 +43,8 @@ jobs:
         id: pick
         run: |
           case "${{ github.event.schedule }}" in
-            "0 3 * * *") echo "job=daily" >> "$GITHUB_OUTPUT" ;;
-            "0 4 * * *") echo "job=digest" >> "$GITHUB_OUTPUT" ;;
-            "17 1-22/3 * * *") echo "job=alerts" >> "$GITHUB_OUTPUT" ;;
+            "0 2 * * *") echo "job=daily" >> "$GITHUB_OUTPUT" ;;
+            "40 4 * * *"|"20 6 * * *") echo "job=digest" >> "$GITHUB_OUTPUT" ;;
             *) echo "job=${{ inputs.job }}" >> "$GITHUB_OUTPUT" ;;
           esac
       - run: npm run ${{ steps.pick.outputs.job }}

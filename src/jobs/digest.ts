@@ -1,31 +1,56 @@
-/** 07:00 Nairobi daily digest: top items first, each with inline buttons. */
+/**
+ * The ONE daily message, 08:00 Nairobi (EAT): new leads (top 8), deadline reminders, scholarship
+ * calendar, and on Sundays the weekly summary. Telegram caps a message at 4096 characters, so a long
+ * day is sent as consecutive parts of the same message. Nothing else texts you on a schedule;
+ * the bot only answers when you message or tap it.
+ */
 import { settings } from "../lib/config.js";
 import { log } from "../lib/log.js";
 import { Store } from "../db/store.js";
 import { sendMessage } from "../telegram/api.js";
-import { formatOpp, oppButtons } from "../telegram/format.js";
+import { esc } from "../telegram/format.js";
+import { chunks, leadButtons, leadText } from "../telegram/morning.js";
+import { calendarLines, reminderLines, weeklyLines } from "./alerts.js";
+
+const SEND_AT_UTC_HOUR = 5; // 08:00 EAT
+
+const nairobiDate = (now = new Date()) => new Date(now.getTime() + 3 * 3_600_000).toISOString().slice(0, 10);
 
 async function main() {
   const store = new Store();
   if (await store.isPaused()) return log.info("paused");
+
+  // GitHub starts scheduled jobs early or late; wait for 08:00 if early, and send once per day.
+  const now = new Date();
+  const target = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), SEND_AT_UTC_HOUR);
+  if (process.env.GITHUB_EVENT_NAME === "schedule" && now.getTime() < target) await new Promise((r) => setTimeout(r, target - now.getTime()));
+  const today = nairobiDate();
+  if (process.env.GITHUB_EVENT_NAME === "schedule" && (await store.getSetting<string>("last_morning")) === today) return log.info("already sent today");
+
   const rows = await store.digestCandidates(settings.digestSize);
   const date = new Date().toLocaleDateString("en-KE", { timeZone: "Africa/Nairobi", weekday: "long", day: "numeric", month: "long" });
-  if (!rows.length) {
-    await sendMessage(`☀️ <b>${date}</b>\nNo new eligible opportunities today. Use /saved or /deadlines to see what's in progress.`);
-    return;
+  const sunday = new Date(Date.now() + 3 * 3_600_000).getUTCDay() === 0;
+  const daily = (await store.getSetting<{ date: string; error: string }>("last_daily_error")) ?? null;
+
+  const sections = [
+    `☀️ <b>Good morning — ${date}</b>`,
+    rows.length ? `🎯 <b>${rows.length} new lead${rows.length === 1 ? "" : "s"}</b>, best first (buttons at the bottom):` : "🎯 No new leads that pass all your filters today.",
+    ...rows.map((r, i) => leadText(r, i + 1)),
+    (await reminderLines(store)).join("\n"),
+    (await calendarLines(store)).join("\n\n"),
+    sunday ? (await weeklyLines(store)).join("\n") : "",
+    daily && daily.date === today ? `🚨 This morning's search failed: <code>${esc(daily.error.slice(0, 200))}</code>` : "",
+  ].filter(Boolean);
+
+  const parts = chunks(sections);
+  for (const [i, part] of parts.entries()) {
+    await sendMessage(part, i === parts.length - 1 && rows.length ? leadButtons(rows) : undefined);
   }
-  await sendMessage(`☀️ <b>Good morning — ${date}</b>\n${rows.length} new opportunit${rows.length === 1 ? "y" : "ies"}, best first:`);
-  let i = 1;
-  for (const row of rows) {
-    await sendMessage(formatOpp(row, i++), oppButtons(row.key, row.official_url));
-  }
-  await store.markDigested(rows.map((r) => r.key));
+  if (rows.length) await store.markDigested(rows.map((r) => r.key));
+  await store.setSetting("last_morning", today);
 }
 
-main().catch(async (e) => {
-  log.error("digest failed", { err: String(e) });
-  try {
-    await sendMessage(`🚨 Digest failed: ${String(e).slice(0, 200)}`);
-  } catch {}
+main().catch((e) => {
+  log.error("morning message failed", { err: String(e) });
   process.exit(1);
 });

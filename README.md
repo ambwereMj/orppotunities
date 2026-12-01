@@ -18,10 +18,11 @@ Everything runs on free tiers ($0/month): GitHub Actions (public repo), Supabase
            sources.yaml → fetch (robots.txt, 5 s per site, retries) → de-duplicate → pre-filter
            → aggregator listing resolved to the OFFICIAL page → free rule-based reader (every fact
            is quoted from a sentence on the page; nothing found = unknown, never guessed)
-           → eligibility rules → scam rules → payout route → 0–100 score → Supabase → instant alerts
-07:00 EAT  daily digest with Apply / Save / Skip / Not interested buttons
-every 3 h  instant alerts, deadline reminders (14/7/3/1 days), broken-source alerts,
-           Sunday summary (+ "check these yourself" links, academic-referee reminder)
+           → eligibility rules → scam rules → payout route → 0–100 score → Supabase (silent)
+08:00 EAT  THE ONE DAILY MESSAGE: new leads (top 8, with Apply / Save / Not-interested buttons),
+           deadline reminders (14/7/3/1 days), scholarship-calendar notices; on Sundays also the
+           weekly summary, "maybe" list, check-yourself links and source health.
+           No other scheduled texts (a 09:20 backup sends only if 08:00 didn't go out).
 any time   Telegram bot on Vercel (commands below); tracker page via /web
 ```
 

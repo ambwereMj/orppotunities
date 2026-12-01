@@ -1,6 +1,6 @@
 /**
- * Daily finder (06:00 Nairobi): sources -> dedupe -> pre-filter -> verify on official page ->
- * eligibility/scam/payout -> rank -> store -> instant alerts. The 07:00 digest job sends the rest.
+ * Daily finder (05:00 Nairobi): sources -> dedupe -> pre-filter -> verify on official page ->
+ * eligibility/scam/payout -> rank -> store. Silent: the 08:00 message (digest.ts) reports everything.
  */
 import { loadProfile, loadSources, settings } from "../lib/config.js";
 import { Budget, BudgetExceeded } from "../lib/ai.js";
@@ -10,8 +10,6 @@ import { fetchAll } from "../sources/index.js";
 import { dedupeLeads, hash, normalizeUrl } from "../pipeline/dedupe.js";
 import { prefilter, roundRobin } from "../pipeline/prefilter.js";
 import { pool, processLead } from "../pipeline/process.js";
-import { sendMessage } from "../telegram/api.js";
-import { sendInstantAlerts } from "./alerts.js";
 import type { Opportunity } from "../types.js";
 
 async function main() {
@@ -74,8 +72,8 @@ async function main() {
   if (errorsByHost.size) log.info("page errors (retried tomorrow)", Object.fromEntries(errorsByHost));
   await store?.recordAiCost("daily", budget.spentRun);
   if (budgetHit) {
-    await sendMessage(
-      `💸 AI budget reached ($${budget.spentThisMonth.toFixed(2)} of $${budget.cap}). Verification stopped for this month; already-found items still get reminders. Raise AI_MONTHLY_CAP_USD to continue.`,
+    log.warn(
+      `AI budget reached ($${budget.spentThisMonth.toFixed(2)} of $${budget.cap}). Verification stopped for this month; already-found items still get reminders. Raise AI_MONTHLY_CAP_USD to continue.`,
     );
   }
 
@@ -88,13 +86,15 @@ async function main() {
     }
     return;
   }
-  await sendInstantAlerts(store!);
+  // No message here: everything goes into the single 08:00 message.
 }
 
 main().catch(async (e) => {
   log.error("daily job crashed", { err: String(e), stack: (e as Error).stack });
+  // Reported in the 08:00 message instead of a separate text.
   try {
-    await sendMessage(`🚨 Daily finder crashed: <code>${String(e).slice(0, 300).replace(/</g, "&lt;")}</code>`);
+    const today = new Date(Date.now() + 3 * 3_600_000).toISOString().slice(0, 10);
+    await new Store().setSetting("last_daily_error", { date: today, error: String(e).slice(0, 300) });
   } catch {}
   process.exit(1);
 });

@@ -10,11 +10,12 @@
   "scripts": {
     "daily": "tsx src/jobs/daily.ts",
     "digest": "tsx src/jobs/digest.ts",
-    "alerts": "tsx src/jobs/hourly.ts",
+    
     "dry-run": "DRY_RUN=1 tsx src/jobs/daily.ts",
     "vault": "tsx src/jobs/vault-cli.ts",
     "setup": "tsx src/jobs/setup-telegram.ts",
     "reset-cache": "tsx src/jobs/reset-cache.ts",
+    "reset-all": "tsx src/jobs/reset-cache.ts --all",
     "cv": "tsx src/cv/build-cv.ts",
     "forms": "tsx src/jobs/forms.ts",
     "typecheck": "tsc --noEmit",

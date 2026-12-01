@@ -1,6 +1,6 @@
 import { Store, type OppRow } from "../db/store.js";
 import { aiEnabled, settings } from "../lib/config.js";
-import { answerCallback, askQuestion, editButtons, sendDocument, sendMessage } from "./api.js";
+import { answerCallback, askQuestion, editButtons, sendDocument, sendMessage, type InlineButton } from "./api.js";
 import { loadProfile } from "../lib/config.js";
 import { preparePack } from "../apply/pack.js";
 import { calendarText } from "../jobs/alerts.js";
@@ -44,6 +44,26 @@ function listRows(rows: OppRow[], empty: string) {
     .join("\n");
 }
 
+/**
+ * Buttons after a tap. In the morning message (several items, one row each) only the tapped
+ * item's row changes; on a single-item message the whole keyboard becomes the confirmation.
+ */
+export function afterTap(kb: InlineButton[][] | undefined, key: string, label: string, url: string): InlineButton[][] {
+  const mine = (b: InlineButton) => !!b.callback_data && b.callback_data.endsWith(`:${key}`);
+  const keys = new Set((kb ?? []).flat().map((b) => b.callback_data?.split(":")[1]).filter(Boolean));
+  if (kb && keys.size > 1) {
+    return kb.map((row) => {
+      if (!row.some(mine)) return row;
+      const n = /\d+/.exec(row[0].text)?.[0];
+      return [{ text: `${n ? `${n}. ` : ""}${label}`, callback_data: `src:${key}` }];
+    });
+  }
+  return [
+    [{ text: label, callback_data: `src:${key}` }],
+    [{ text: "📄 Show sources", callback_data: `src:${key}` }, { text: "🔗 Official page", url }],
+  ];
+}
+
 export interface TgUpdate {
   message?: {
     chat: { id: number; type?: string };
@@ -54,7 +74,7 @@ export interface TgUpdate {
     document?: { file_id: string; file_name?: string; file_size?: number; mime_type?: string };
     photo?: { file_id: string; file_size?: number; width: number }[];
   };
-  callback_query?: { id: string; data?: string; message?: { chat: { id: number }; message_id: number } };
+  callback_query?: { id: string; data?: string; message?: { chat: { id: number }; message_id: number; reply_markup?: { inline_keyboard: InlineButton[][] } } };
 }
 
 export async function handleUpdate(u: TgUpdate, store = new Store()) {
@@ -99,10 +119,7 @@ export async function handleUpdate(u: TgUpdate, store = new Store()) {
     if (row.provider) await store.bumpWeight(`provider:${row.provider.toLowerCase()}`, d);
     await answerCallback(u.callback_query.id, ACK[action]);
     const m = u.callback_query.message!;
-    await editButtons(m.chat.id, m.message_id, [
-      [{ text: `✔ ${ACK[action].split(" —")[0]}`, callback_data: `src:${key}` }],
-      [{ text: "📄 Show sources", callback_data: `src:${key}` }, { text: "🔗 Official page", url: row.official_url }],
-    ]);
+    await editButtons(m.chat.id, m.message_id, afterTap(m.reply_markup?.inline_keyboard, key, `✔ ${ACK[action].split(" —")[0]}`, row.official_url));
     if (action === "apply") await sendApplicationPack(row, String(chatId), store);
     return;
   }

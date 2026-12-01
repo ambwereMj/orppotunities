@@ -1,18 +1,17 @@
 /**
- * Runs every 3 hours: instant alerts, deadline reminders (14/7/3/1 days for saved items),
- * broken-source alerts, and the Sunday-evening weekly summary.
+ * Sections of the ONE daily 8:00 (Nairobi) message: deadline reminders, scholarship calendar,
+ * and on Sundays the weekly summary. Nothing in this file sends a message by itself.
  */
 import { aiEnabled, loadManualChecks, settings } from "../lib/config.js";
-import { log } from "../lib/log.js";
-import { Store } from "../db/store.js";
+import type { Store } from "../db/store.js";
 import { daysUntil } from "../pipeline/eligibility.js";
-import { sendMessage } from "../telegram/api.js";
-import { deadlineText, esc, formatOpp, oppButtons } from "../telegram/format.js";
+import { esc } from "../telegram/format.js";
 import { CALENDAR, cycleKey, daysToOpen, isOpen, windowText, type CalendarEntry } from "../pipeline/calendar.js";
 import { TRACK_LABEL } from "../lib/track.js";
 
 const calLine = (e: CalendarEntry) => `• <a href="${esc(e.url)}">${esc(e.name)}</a> — ${windowText(e)}`;
 
+/** Full calendar (the /calendar command). */
 export function calendarText(now = new Date()): string {
   const rows = [...CALENDAR].sort((a, b) => daysToOpen(a, now) - daysToOpen(b, now));
   return [
@@ -21,18 +20,19 @@ export function calendarText(now = new Date()): string {
   ].join("\n");
 }
 
-/** One message when a programme is ~3 weeks from opening, and one when its window opens. */
-async function calendarReminders(store: Store, now = new Date()) {
+/** A note when a programme is ~3 weeks from opening, and when its window opens (once each per cycle). */
+export async function calendarLines(store: Store, now = new Date()): Promise<string[]> {
+  const out: string[] = [];
   for (const e of CALENDAR) {
-    if (e.opens === "01-01" && e.closes === "12-31") continue; // rolling: listed weekly instead
+    if (e.opens === "01-01" && e.closes === "12-31") continue; // rolling: listed in /calendar
     const stage = isOpen(e, now) ? "open" : daysToOpen(e, now) <= 21 ? "soon" : null;
     if (!stage) continue;
     const key = cycleKey(e, stage, now);
     if (await store.getSetting(key)) continue;
-    await sendMessage(
+    out.push(
       [
-        stage === "open" ? `📅 <b>Window open now: ${esc(e.name)}</b>` : `📅 <b>Opening in ~${daysToOpen(e, now)} days: ${esc(e.name)}</b>`,
-        `${esc(e.country)} · ${windowText(e)} — confirm the exact dates on the official page.`,
+        stage === "open" ? `🟢 <b>Window open now: ${esc(e.name)}</b>` : `🔜 <b>Opening in ~${daysToOpen(e, now)} days: ${esc(e.name)}</b>`,
+        `${esc(e.country)} · ${windowText(e)} — confirm exact dates on the official page.`,
         TRACK_LABEL[e.track],
         esc(e.note),
         `<a href="${esc(e.url)}">Official page</a>`,
@@ -40,79 +40,47 @@ async function calendarReminders(store: Store, now = new Date()) {
     );
     await store.setSetting(key, { sent: now.toISOString() });
   }
-}
-
-export async function sendInstantAlerts(store: Store) {
-  const today = new Date().toISOString().slice(0, 10);
-  const { data, error } = await store.db
-    .from("opportunities")
-    .select("*")
-    .is("alerted_at", null)
-    .is("digested_at", null)
-    .eq("status", "found")
-    .eq("verdict", "eligible") // "check" items wait for the digest instead of interrupting you
-    .or(`score.gte.${settings.instantAlertScore},and(deadline.gte.${today},deadline.lte.${new Date(Date.now() + settings.urgentDays * 86_400_000).toISOString().slice(0, 10)})`);
-  if (error) throw new Error(JSON.stringify(error));
-  for (const row of data ?? []) {
-    const urgent = row.deadline && daysUntil(row.deadline) <= settings.urgentDays;
-    await sendMessage(`${urgent ? "⏰ <b>Closing soon</b>" : "🔥 <b>High match</b>"}\n\n${formatOpp(row)}`, oppButtons(row.key, row.official_url));
-    await store.markAlerted(row.key);
-    await store.markDigested([row.key]);
-  }
+  return out.length ? ["📅 <b>Scholarship calendar</b>", ...out] : [];
 }
 
 const REMINDER_DAYS = [14, 7, 3, 1];
 
-async function deadlineReminders(store: Store) {
-  const rows = await store.deadlinesWithin(14);
-  for (const row of rows) {
+/** Saved items crossing 14/7/3/1 days before their deadline (each threshold mentioned once). */
+export async function reminderLines(store: Store): Promise<string[]> {
+  const out: string[] = [];
+  for (const row of await store.deadlinesWithin(14)) {
     const d = daysUntil(row.deadline!);
-    // Smallest threshold this item has crossed, sent once.
     const due = REMINDER_DAYS.filter((t) => d <= t).pop();
     if (due === undefined || (await store.reminderSent(row.key, due))) continue;
-    await sendMessage(
-      `⏰ <b>Reminder: ${d <= 1 ? "due tomorrow or today" : `${d} days left`}</b>\n<b>${esc(row.title)}</b>\nStatus: ${row.status}${row.blocking ? `\nBlocking: ${esc(row.blocking)}` : ""}\n${deadlineText(row)}\n<a href="${esc(row.official_url)}">Official page</a>`,
+    out.push(
+      `• <b>${esc(row.title)}</b> — ${d <= 1 ? "due today/tomorrow" : `${d} days left`} (${esc(row.status)})` +
+        `${row.blocking ? `\n   Blocking: ${esc(row.blocking)}` : ""}\n   <a href="${esc(row.official_url)}">Official page</a>`,
     );
     await store.recordReminder(row.key, due);
   }
+  return out.length ? ["⏰ <b>Deadlines</b>", ...out] : [];
 }
 
-async function brokenSourceAlert(store: Store) {
-  const today = new Date().toISOString().slice(0, 10);
-  if ((await store.getSetting<string>("last_health_alert")) === today) return;
-  const broken = await store.brokenSources(3);
-  if (broken.length) {
-    await sendMessage(`🛠 These sources failed or returned nothing for 3+ days:\n${broken.map((b) => `• ${b}`).join("\n")}\nI'll keep trying; you can switch them off in sources.yaml.`);
-  }
-  await store.setSetting("last_health_alert", today);
-}
-
-async function weeklySummary(store: Store) {
-  const now = new Date();
-  // Sunday 19:00+ Nairobi (UTC+3).
-  const nairobi = new Date(now.getTime() + 3 * 3_600_000);
-  if (nairobi.getUTCDay() !== 0 || nairobi.getUTCHours() < 19) return;
-  const week = nairobi.toISOString().slice(0, 10);
-  if ((await store.getSetting<string>("last_weekly")) === week) return;
+/** Sunday section: the week in numbers, the "maybe" list, sites to check by hand, health. */
+export async function weeklyLines(store: Store): Promise<string[]> {
   const s = await store.weeklyStats();
   const spent = await store.aiSpentThisMonth();
-  await sendMessage(
-    [
-      "📊 <b>Weekly summary</b>",
-      `Found this week: ${s.found_this_week ?? 0}`,
-      `Saved: ${s.saved ?? 0} · Preparing: ${s.preparing ?? 0} · Waiting on you: ${s.waiting_on_me ?? 0}`,
-      `Submitted: ${s.submitted ?? 0} · Interview: ${s.interview ?? 0} · Results: ${s.result ?? 0}`,
-      ...(await maybeList(store)),
-      ...upcoming(),
-      ...(await refereeNudge()),
-      ...manualChecks(),
-      aiEnabled() ? `AI spend this month: $${spent.toFixed(2)} of $${settings.aiMonthlyCapUsd}` : "Mode: free (no AI, $0)",
-    ].join("\n"),
-  );
-  await store.setSetting("last_weekly", week);
+  const broken = await store.brokenSources(3);
+  return [
+    "📊 <b>Weekly summary</b>",
+    `Found this week: ${s.found_this_week ?? 0}`,
+    `Saved: ${s.saved ?? 0} · Preparing: ${s.preparing ?? 0} · Waiting on you: ${s.waiting_on_me ?? 0}`,
+    `Submitted: ${s.submitted ?? 0} · Interview: ${s.interview ?? 0} · Results: ${s.result ?? 0}`,
+    ...(await maybeList(store)),
+    ...upcoming(),
+    ...(await refereeNudge()),
+    ...manualChecks(),
+    ...(broken.length ? ["", `🛠 Sources failing for 3+ days (I keep retrying): ${broken.map(esc).join(", ")}`] : []),
+    aiEnabled() ? `AI spend this month: $${spent.toFixed(2)} of $${settings.aiMonthlyCapUsd}` : "Mode: free (no AI, $0)",
+  ];
 }
 
-/** "Maybe" items: might fit, but something needs confirming. Listed once, never in the daily digest. */
+/** "Maybe" items: might fit, but something needs confirming. Listed once, never in the daily list. */
 async function maybeList(store: Store): Promise<string[]> {
   const rows = await store.maybes(8);
   if (!rows.length) return [];
@@ -120,7 +88,10 @@ async function maybeList(store: Store): Promise<string[]> {
   return [
     "",
     "🤔 <b>Maybe</b> (not in the daily list because something needs confirming):",
-    ...rows.map((r) => `• <a href="${esc(r.official_url)}">${esc(r.title)}</a> — ${esc(r.eligibility.reasons.filter((x) => /confirm|check|not stated|unclear/i.test(x)).slice(0, 2).join("; ") || "check details")}`),
+    ...rows.map(
+      (r) =>
+        `• <a href="${esc(r.official_url)}">${esc(r.title)}</a> — ${esc(r.eligibility.reasons.filter((x) => /confirm|check|not stated|unclear/i.test(x)).slice(0, 2).join("; ") || "check details")}`,
+    ),
   ];
 }
 
@@ -159,14 +130,4 @@ async function refereeNudge(): Promise<string[]> {
   } catch {
     return [];
   }
-}
-
-export async function runHourly() {
-  const store = new Store();
-  if (await store.isPaused()) return log.info("paused");
-  await sendInstantAlerts(store);
-  await deadlineReminders(store);
-  await calendarReminders(store);
-  await brokenSourceAlert(store);
-  await weeklySummary(store);
 }
