@@ -1,0 +1,50 @@
+name: Keepalive
+# GitHub turns off scheduled workflows in a repository with no commits for 60 days.
+# Twice a month this re-enables the agent's workflows and, if nothing has been committed for
+# 20 days, records a date in docs/keepalive.md (docs-only: no CI run and no Vercel rebuild).
+on:
+  schedule:
+    - cron: "23 9 1,15 * *" # 1st and 15th, 12:23 EAT
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "Commit the keepalive date even if there was a recent commit"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  keepalive:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 1
+      - name: Make sure the agent's workflows are enabled
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for wf in agent.yml forms.yml keepalive.yml; do
+            gh api -X PUT "repos/${{ github.repository }}/actions/workflows/$wf/enable" && echo "enabled $wf"
+          done
+      - name: Commit a date if the repository has been quiet for 20 days
+        run: |
+          last=$(git log -1 --format=%ct)
+          age_days=$(( ($(date +%s) - last) / 86400 ))
+          echo "last commit $age_days days ago"
+          if [ "$age_days" -lt 20 ] && [ "${{ inputs.force }}" != "true" ]; then
+            echo "recent activity — nothing to do"
+            exit 0
+          fi
+          mkdir -p docs
+          printf '# Keepalive\n\nUpdated automatically so GitHub keeps the scheduled search running.\n\nLast run: %s\n' "$(date -u +%Y-%m-%d)" > docs/keepalive.md
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/keepalive.md
+          git commit -m "Keepalive $(date -u +%Y-%m-%d)"
+          git push origin HEAD:main
