@@ -2,6 +2,21 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
   "outputDirectory": "public",
-  "regions": ["fra1"],
-  "functions": { "api/telegram.ts": { "maxDuration": 30 } }
+  "regions": [
+    "fra1"
+  ],
+  "functions": {
+    "api/telegram.ts": {
+      "maxDuration": 30
+    },
+    "api/morning.ts": {
+      "maxDuration": 60
+    }
+  },
+  "crons": [
+    {
+      "path": "/api/morning",
+      "schedule": "0 6 * * *"
+    }
+  ]
 }

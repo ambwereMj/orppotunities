@@ -22,6 +22,13 @@ async function main() {
     log.info("agent paused — exiting");
     return;
   }
+  // GitHub runs this at three times a day because it often delays or drops scheduled jobs;
+  // only the first one that actually starts does the search.
+  const last = store ? await store.getSetting<string>("last_search_at") : null;
+  if (process.env.GITHUB_EVENT_NAME === "schedule" && last && Date.now() - Date.parse(last) < 12 * 3_600_000) {
+    log.info("searched less than 12 hours ago — skipping", { last });
+    return;
+  }
 
   const budget = new Budget(store ? await store.aiSpentThisMonth() : 0);
   const weights = store ? await store.weights() : {};
@@ -87,6 +94,7 @@ async function main() {
     const stats = runStats(today, fresh.length, pre.filter((p) => !p.r.keep).length, stored);
     const runs = ((await store.getSetting<RunStats[]>("runs")) ?? []).filter((r) => r.date !== today);
     await store.setSetting("runs", [...runs, stats].slice(-14));
+    await store.setSetting("last_search_at", new Date().toISOString());
   }
 
   if (settings.dryRun) {

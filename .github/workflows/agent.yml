@@ -2,9 +2,12 @@ name: Opportunity Agent
 # All times UTC. Nairobi = UTC+3. GitHub may start scheduled runs a few minutes late.
 on:
   schedule:
-    - cron: "0 2 * * *"    # 05:00 EAT  daily finder (silent)
-    - cron: "40 4 * * *"   # 07:40 EAT  the ONE daily message: waits until 08:00 EAT, then sends
-    - cron: "20 6 * * *"   # 09:20 EAT  backup: sends only if the 08:00 message didn't go out
+    # Daily finder (silent). Three start times because GitHub often delays or drops scheduled
+    # jobs; the first that runs does the search, the others skip (12-hour guard in daily.ts).
+    # The 08:00 message is NOT sent from here: a Supabase timer calls api/morning on Vercel.
+    - cron: "7 19 * * *"   # 22:07 EAT
+    - cron: "7 23 * * *"   # 02:07 EAT
+    - cron: "7 2 * * *"    # 05:07 EAT
   workflow_dispatch:
     inputs:
       job:
@@ -43,11 +46,7 @@ jobs:
         id: pick
         run: |
           case "${{ github.event.schedule }}" in
-            "0 2 * * *") echo "job=daily" >> "$GITHUB_OUTPUT" ;;
-            "40 4 * * *"|"20 6 * * *") echo "job=digest" >> "$GITHUB_OUTPUT" ;;
+            "7 19 * * *"|"7 23 * * *"|"7 2 * * *") echo "job=daily" >> "$GITHUB_OUTPUT" ;;
             *) echo "job=${{ inputs.job }}" >> "$GITHUB_OUTPUT" ;;
           esac
       - run: npm run ${{ steps.pick.outputs.job }}
-      - name: Tell me if the 08:00 message failed (search failures are reported inside it)
-        if: failure() && github.event_name == 'schedule' && steps.pick.outputs.job == 'digest'
-        run: npx tsx src/jobs/notify-failure.ts "${{ steps.pick.outputs.job }}"
