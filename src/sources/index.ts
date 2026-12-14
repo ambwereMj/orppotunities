@@ -1,7 +1,7 @@
 import type { Lead, SourceConfig } from "../types.js";
 import { politeFetch } from "../lib/http.js";
 import { log } from "../lib/log.js";
-import { parseDevpost, parseHimalayas, parseJobicy, parsePage, parseRemoteOk, parseRemotive, parseRss } from "./parsers.js";
+import { parseDevpost, parseHimalayas, parseJobicy, parsePage, parseRemoteOk, parseRemotive, parseRss, parseUnCareers, UN_CAREERS_QUERY } from "./parsers.js";
 
 export interface SourceRun {
   sourceId: string;
@@ -11,7 +11,8 @@ export interface SourceRun {
 }
 
 export async function fetchSource(src: SourceConfig): Promise<Lead[]> {
-  const res = await politeFetch(src.url);
+  const res =
+    src.kind === "uncareers" ? await politeFetch(src.url, { method: "POST", json: UN_CAREERS_QUERY, accept: "application/json" }) : await politeFetch(src.url);
   if (res.status >= 400) throw new Error(`HTTP ${res.status}`);
   switch (src.kind) {
     case "rss":
@@ -28,6 +29,8 @@ export async function fetchSource(src: SourceConfig): Promise<Lead[]> {
       return parseDevpost(res.text, src);
     case "jobicy":
       return parseJobicy(res.text, src);
+    case "uncareers":
+      return parseUnCareers(res.text, src);
   }
 }
 

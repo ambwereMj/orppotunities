@@ -66,7 +66,7 @@ export function loadProfile(path = "profile.yaml"): Profile {
 
 const SourceSchema = z.object({
   id: z.string(),
-  kind: z.enum(["rss", "remoteok", "remotive", "himalayas", "page", "devpost", "jobicy"]),
+  kind: z.enum(["rss", "remoteok", "remotive", "himalayas", "page", "devpost", "jobicy", "uncareers"]),
   url: z.string().url(),
   type: z.enum(["scholarship", "internship", "remote_work", "program", "skills"]),
   aggregator: z.boolean().optional(),

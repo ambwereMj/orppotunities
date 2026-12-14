@@ -248,3 +248,60 @@ export function parseJobicy(json: string, src: SourceConfig): Lead[] {
       tags: [...(j.jobIndustry ?? []), j.jobLevel ?? ""].filter(Boolean),
     }));
 }
+
+interface UnCareersJob {
+  jobId: number;
+  postingTitle?: string;
+  jobTitle?: string;
+  jobDescription?: string;
+  dutyStation?: { description?: string }[];
+  endDate?: string;
+  startDate?: string;
+  jc?: { code?: string; name?: string };
+  dept?: { name?: string };
+  jf?: { Name?: string };
+}
+
+/** Body sent to the UN Careers public search API: newest postings that mention internships. */
+export const UN_CAREERS_QUERY = {
+  filterConfig: { keyword: "intern" },
+  pagination: { page: 0, itemPerPage: 100, sortBy: "startDate", sortDirection: -1 },
+};
+
+/**
+ * UN Careers (careers.un.org) public search API: UN Secretariat, UNEP, UN-Habitat, UNON and other
+ * entities. Only internships (category INT) are kept. The job page is built by JavaScript, so the
+ * full official text from the API is carried on the lead as `officialText`.
+ */
+export function parseUnCareers(json: string, src: SourceConfig): Lead[] {
+  const { data } = JSON.parse(json) as { data?: { list?: UnCareersJob[] } };
+  return (data?.list ?? [])
+    .filter((j) => j.jobId && j.jc?.code === "INT")
+    .map((j) => {
+      const where = (j.dutyStation ?? []).map((d) => d.description).filter(Boolean).join(", ");
+      const place = where ? where.charAt(0) + where.slice(1).toLowerCase() : "";
+      const deadline = j.endDate ? j.endDate.slice(0, 10) : "";
+      const body = strip(j.jobDescription);
+      const head = [
+        `${strip(j.postingTitle || j.jobTitle)}.`,
+        j.dept?.name && `Organization: ${j.dept.name}.`,
+        place && `Duty station: ${place}.`,
+        deadline && `Deadline: ${deadline}.`,
+      ]
+        .filter(Boolean)
+        .join(" ");
+      return {
+        sourceId: src.id,
+        type: "internship" as const,
+        title: strip(j.postingTitle || j.jobTitle),
+        provider: j.dept?.name ?? "United Nations",
+        url: `https://careers.un.org/jobSearchDescription/${j.jobId}?language=en`,
+        aggregator: false,
+        summary: `${head} ${body}`.slice(0, 1500),
+        location: place || "unspecified",
+        publishedAt: j.startDate,
+        tags: ["UN", j.jf?.Name ?? ""].filter(Boolean),
+        officialText: `${head}\n${body}`,
+      };
+    });
+}

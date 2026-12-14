@@ -72,7 +72,7 @@ export class RobotsDisallowed extends Error {}
 
 export async function politeFetch(
   urlStr: string,
-  opts: { accept?: string; retries?: number; checkRobots?: boolean } = {},
+  opts: { accept?: string; retries?: number; checkRobots?: boolean; method?: "GET" | "POST"; json?: unknown } = {},
 ): Promise<{ status: number; url: string; text: string }> {
   const url = new URL(urlStr);
   if (opts.checkRobots !== false && !(await allowed(url))) {
@@ -84,7 +84,13 @@ export async function politeFetch(
     try {
       await throttle(url.host);
       const r = await fetch(url, {
-        headers: { "user-agent": UA, accept: opts.accept ?? "text/html,application/xhtml+xml,application/json,application/rss+xml,*/*" },
+        method: opts.method ?? "GET",
+        headers: {
+          "user-agent": UA,
+          accept: opts.accept ?? "text/html,application/xhtml+xml,application/json,application/rss+xml,*/*",
+          ...(opts.json !== undefined ? { "content-type": "application/json" } : {}),
+        },
+        body: opts.json !== undefined ? JSON.stringify(opts.json) : undefined,
         redirect: "follow",
         signal: AbortSignal.timeout(30000),
       });

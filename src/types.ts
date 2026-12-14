@@ -2,7 +2,7 @@ export type OppType = "scholarship" | "internship" | "remote_work" | "program" |
 
 export interface SourceConfig {
   id: string;
-  kind: "rss" | "remoteok" | "remotive" | "himalayas" | "page" | "devpost" | "jobicy";
+  kind: "rss" | "remoteok" | "remotive" | "himalayas" | "page" | "devpost" | "jobicy" | "uncareers";
   url: string;
   type: OppType;
   aggregator?: boolean;
@@ -32,6 +32,8 @@ export interface Lead {
   salary?: string;
   publishedAt?: string;
   tags?: string[];
+  /** Full posting text from the publisher's own API (e.g. UN Careers), used when its page is built by JavaScript. */
+  officialText?: string;
 }
 
 /** A fact extracted from the official page, with the exact text it came from. */

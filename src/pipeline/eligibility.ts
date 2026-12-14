@@ -39,6 +39,18 @@ export function daysUntil(isoDate: string, now = new Date()): number {
   return Math.ceil((d.getTime() - now.getTime()) / 86_400_000);
 }
 
+const FINAL_YEAR = /\bfinal year of (?:the |a |their |your )?(?:first )?(?:university )?(?:bachelor|undergraduate|degree)/i;
+
+/** Expected graduation year of the current university course, if the profile says. */
+export function graduationYear(p: Profile): number | null {
+  for (const e of p.education ?? []) {
+    const v = e.expected_graduation ?? (e.current ? e.end : null);
+    const m = v != null ? String(v).match(/\b(20\d{2})\b/) : null;
+    if (m) return Number(m[1]);
+  }
+  return null;
+}
+
 export function checkEligibility(x: Extracted, lead: Lead, p: Profile, now = new Date()): EligibilityResult {
   const reasons: string[] = [];
   let verdict: Verdict = "eligible";
@@ -61,6 +73,14 @@ export function checkEligibility(x: Extracted, lead: Lead, p: Profile, now = new
   } else {
     worst("check", `nationality rule unclear: ${nat}`);
   }
+  // Final-year rule (e.g. UN internships: "final year of the first university degree", or a graduate degree).
+  const enrolText = `${x.enrollmentRule.value ?? ""} ${lead.officialText ?? ""}`;
+  if (FINAL_YEAR.test(enrolText)) {
+    const grad = graduationYear(p);
+    if (grad && grad - now.getFullYear() >= 2) worst("ineligible", `needs final-year students (you finish ${grad}, so look again from ${grad - 1})`);
+    else if (!grad) worst("check", "needs final-year (or graduate) students — confirm you qualify");
+  }
+
   const regionText = `${x.title} ${lead.title} ${nat}`;
   if (OTHER_REGION.test(regionText) && !/africa|kenya|worldwide|all countries/i.test(regionText)) {
     worst("ineligible", `programme for another region (${regionText.match(OTHER_REGION)![0]})`);

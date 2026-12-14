@@ -266,3 +266,56 @@ sources:
     url: https://www.myjobmag.co.ke/feeds
     type: internship
     enabled: false   # feed returned no items for 7 days
+
+  # ── UN & international agencies ───────────────────────────────────────
+  # UN Careers covers the UN Secretariat and entities such as UNEP, UN-Habitat and UNON (Nairobi).
+  # Internships only (students can apply). Most UN internships are unpaid: each item says so.
+  - id: un_careers
+    kind: uncareers
+    url: https://careers.un.org/api/public/opening/jo/list/filteredV2/en
+    type: internship
+    enabled: true
+  # These agency sites build their job lists with JavaScript or block automated reading (checked
+  # 14 Dec 2026), so they're listed in the Sunday "check these yourself" reminder instead.
+  - id: unicef_jobs
+    kind: page
+    url: https://jobs.unicef.org/en-us/listing/
+    type: internship
+    manual_url: https://jobs.unicef.org/en-us/listing/
+    enabled: false   # job list is built by JavaScript
+  - id: undp_jobs
+    kind: page
+    url: https://jobs.undp.org/cj_view_jobs.cfm
+    type: internship
+    manual_url: https://jobs.undp.org/cj_view_jobs.cfm
+    enabled: false   # robots.txt forbids automated reading — respected
+  - id: unv_online
+    kind: page
+    url: https://app.unv.org/
+    type: program
+    manual_url: https://app.unv.org/
+    enabled: false   # UN Volunteers (online and youth volunteering): app built by JavaScript
+  - id: itu_internships
+    kind: page
+    url: https://jobs.itu.int/
+    type: internship
+    manual_url: https://www.itu.int/en/careers/Pages/internships.aspx
+    enabled: false   # ITU (UN agency for ICT): job site built by JavaScript
+  - id: afdb_careers
+    kind: page
+    url: https://www.afdb.org/en/about-us/careers/internship-program
+    type: internship
+    manual_url: https://www.afdb.org/en/about-us/careers/internship-program
+    enabled: false   # site blocks bots (HTTP 403)
+  - id: giz_kenya
+    kind: page
+    url: https://www.giz.de/en/career/jobs/internships
+    type: internship
+    manual_url: https://www.giz.de/en/career/jobs/internships
+    enabled: false   # job search built by JavaScript
+  - id: impactpool_kenya
+    kind: page
+    url: https://www.impactpool.org/countries/Kenya
+    type: internship
+    manual_url: https://www.impactpool.org/countries/Kenya
+    enabled: false   # listing site (UN, NGO and development jobs in Kenya); free to browse

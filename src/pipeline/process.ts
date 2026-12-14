@@ -25,6 +25,8 @@ export async function processLead(lead: Lead, profile: Profile, budget: Budget, 
     let html: string;
     let resolved = !lead.aggregator;
 
+    if (lead.officialText) return fromOfficialText(lead, profile, weights);
+
     const first = await politeFetch(lead.url);
     if ((first.status === 401 || first.status === 403) && lead.summary) {
       // The site blocks bots from its pages (but publishes this item in its feed). Respect the block:
@@ -125,6 +127,31 @@ export function fromFeed(lead: Lead, profile: Profile, weights: Weights): Outcom
   const payout = lead.type === "remote_work" ? payoutRoute(x.paymentMethods.value, text) : null;
   const scored = rank(lead, x, eligibility, payout, weights);
   withPreferences(lead, x, eligibility, scored, text);
+  return { kind: "stored", opp: { key: oppKey(lead.url), type: lead.type, lead, extracted: x, eligibility, scam, payout, scored } };
+}
+
+/** Item whose full official text came from the publisher's own API (its page is built by JavaScript). */
+export function fromOfficialText(lead: Lead, profile: Profile, weights: Weights): Outcome {
+  const pageText = lead.officialText ?? "";
+  if (pageText.length < 200) return { kind: "not_opportunity", reason: "page has too little text" };
+  const x = extractWithRules(pageText, lead.url, lead);
+  if (!x) return { kind: "not_opportunity", reason: "not a specific opportunity" };
+  x.title = displayTitle(x.title || lead.title, x.provider || lead.provider, lead.url);
+  const eligibility = checkEligibility(x, lead, profile);
+  const closed = isClosed(pageText.slice(0, 3000));
+  if (closed) {
+    eligibility.verdict = "ineligible";
+    eligibility.reasons.push(`page says "${closed}"`);
+  }
+  const scam = scamCheck(pageText, x, lead.url);
+  if (scam.reject) {
+    eligibility.verdict = "ineligible";
+    eligibility.reasons.push(`rejected by scam filter: ${scam.reasons.join("; ")}`);
+  }
+  const paid = x.funding.value === "paid";
+  const payout = paid ? payoutRoute(x.paymentMethods.value, `${x.pay.value ?? ""} ${pageText.slice(0, 20000)}`) : null;
+  const scored = rank(lead, x, eligibility, payout, weights);
+  withPreferences(lead, x, eligibility, scored, pageText);
   return { kind: "stored", opp: { key: oppKey(lead.url), type: lead.type, lead, extracted: x, eligibility, scam, payout, scored } };
 }
 

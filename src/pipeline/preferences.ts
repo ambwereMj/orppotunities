@@ -27,6 +27,10 @@ const NEVER: [RegExp, string][] = [
 ];
 
 const PAID = /\b(stipend|salary|paid (internship|role|position|fellowship)|allowance|honorari|per (month|hour|week)|\$\s?\d|usd\s?\d|kes\s?\d|ksh\s?\d|€\s?\d|£\s?\d)/i;
+/** Pages that say outright there is no pay (e.g. UN internships: "Interns are not financially remunerated"). */
+const UNPAID = /\b(not (financially )?remunerated|unpaid|no (stipend|salary|remuneration)|without (pay|remuneration|a stipend))\b[^.]*/i;
+/** "Costs and arrangements for travel, visas, accommodation… are the responsibility of interns." */
+const SELF_FUNDED_TRAVEL = /\b(travel|visas?|accommodation|living expenses)\b[^.]{0,120}\b(responsibility of (the )?(interns?|participants?|applicants?|candidates?)|at (their|your) own (cost|expense)|(is|are) not (covered|provided|funded))/i;
 const FULLY_FUNDED_CLAIM = /\b(fully[- ]funded|full scholarships?|full tuition (waiver )?(and|&|\+) (a )?(monthly )?(stipend|living)|covers? (all|full) (costs|expenses))\b/i;
 const EE_CE = /\b(electr\w*|computer|comput\w*|software|ict|information (and communication )?technolog\w*|telecom\w*|embedded|robotic\w*|mechatronic\w*|automation|power systems?|data science|artificial intelligence|cyber\w*|stem|engineering|technology)\b/i;
 const ALL_FIELDS = /\b(all|any|various|multiple|every) (fields?|disciplines?|subjects?|areas?|programmes?|programs?)\b|\bopen to all\b/i;
@@ -205,7 +209,7 @@ export function applyPreferences(lead: Lead, x: Extracted, el: EligibilityResult
 
   // Programmes, fellowships, competitions, internships, skills: travel or growth.
   if (/\b(senior|mid-career|executive|postdoc\w*)\b/i.test(title)) return result("for senior / mid-career people");
-  const travel = TRAVEL.test(all) && /(funded|covered|paid|provided|sponsored|reimburs|free of charge|at no cost)/i.test(all);
+  const travel = TRAVEL.test(all) && /(funded|covered|paid|provided|sponsored|reimburs|free of charge|at no cost)/i.test(all) && !SELF_FUNDED_TRAVEL.test(all);
   const growth = GROWTH.test(`${title} ${lead.summary ?? ""}`) || lead.type === "internship";
   if (lead.type === "skills" && !PAID.test(all)) return result("training without pay/stipend");
   if (!travel && !growth) return result("doesn't fund travel or build skills/career");
@@ -219,6 +223,10 @@ export function applyPreferences(lead: Lead, x: Extracted, el: EligibilityResult
     }
   }
   if (lead.type === "internship" && /\b(kenya|nairobi)\b/i.test(`${lead.location ?? ""} ${title}`)) boost += 4;
+  if (lead.type === "internship" && !PAID.test(all.replace(new RegExp(UNPAID.source, "gi"), ""))) {
+    if (UNPAID.test(all)) notes.push("💸 Unpaid (the page says so). Check who pays for travel, visa and living costs.");
+    else notes.push("💸 No pay or stipend is stated, so it's probably unpaid.");
+  }
   if (/\b(prize|award|cash|\$\s?\d)/i.test(text)) boost += 2;
   return result(null);
 }
